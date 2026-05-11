@@ -1,113 +1,124 @@
 import math
 from textual.app import App, ComposeResult
-from textual.containers import HorizontalGroup, VerticalScroll
 from textual.reactive import reactive
-from textual.widgets import Button, Digits, Footer, Header, ProgressBar, Static, DataTable
+from textual.widgets import DataTable, Footer, Header, Static
 from textual.widget import Widget
 from textual.screen import ModalScreen
-
-from textual.strip import Strip
-from rich.segment import Segment
-from rich.style import Style
-from textual.containers import Vertical, Horizontal
+from textual.containers import Vertical, VerticalScroll
 from textual import events
-from textual.screen import Screen
 
-from disk_info import block_devices, BlockDevice, partition_dict, PartitionInfo
+from disk_utils import device_manager, BlockDevice, PartitionInfo
+
+PBOX_HEIGHT = 6
+NUMBER_OF_COLS = 3
 
 
+class InfoBox(ModalScreen):
+    BINDINGS = [
+        ("escape", "app.pop_screen", "Close"),
+        ("i", "app.pop_screen", "Close"),
+        ("q", "app.pop_screen", "Close"),
+    ]
 
-class InfoBox(Screen):
-    BINDINGS = [("escape", "app.pop_screen", "Pop screen"),
-                ("i", "app.pop_screen", "Pop screen")]
+    def __init__(self, pinfo: PartitionInfo, **kwargs):
+        super().__init__(**kwargs)
+        self.pinfo = pinfo
 
-    def __init__(self, block_i, p_i, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.block_i = block_i
-        self.current_block = block_devices[self.block_i]
-        self.pinfo: PartitionInfo = partition_dict[self.current_block.name][p_i]
-        
     def compose(self) -> ComposeResult:
-        # yield Static('info', id='mess')
-        self.info_tb = DataTable(id="info_tb")
-        yield self.info_tb
-
+        with Vertical(id="info_modal"):
+            yield Static(f"[b]Details for {self.pinfo.name}[/b]", id="info_title")
+            self.info_tb = DataTable(id="info_tb")
+            yield self.info_tb
+            yield Static("Press ESC or 'i' to close", id="info_footer")
 
     def on_mount(self):
+        self.update_data()
+
+    def update_data(self):
+        self.info_tb.clear(columns=True)
         self.info_tb.add_columns("Key", "Value")
 
-        # for attr_name, attr_value in vars(self.pinfo).items():
-        #     self.info_tb.add_row(attr_name, str(attr_value))
+        data = self.pinfo
+        self.info_tb.add_row("Name", data.name)
+        self.info_tb.add_row("Path", data.path)
+        self.info_tb.add_row("Type", data.type)
 
-        self.info_tb.add_row("Name", self.pinfo.name)
-        self.info_tb.add_row("Path", self.pinfo.path)
-        self.info_tb.add_row("Type", self.pinfo.type)
+        if data.label:
+            self.info_tb.add_row("Label", data.label)
+        if data.part_name:
+            self.info_tb.add_row("Partition Name", data.part_name)
 
-        if self.pinfo.label:
-            self.info_tb.add_row("Label", self.pinfo.label)
-        if self.pinfo.part_name:
-            self.info_tb.add_row("Partition Name", self.pinfo.part_name)
-
-        self.info_tb.add_row("UUID", self.pinfo.uuid)
-        # self.info_tb.add_row("Size", self.pinfo.size)
-        self.info_tb.add_row("Size", self.pinfo.size_str)
-        # self.info_tb.add_row("Free Size", self.pinfo.free_size)
-        if self.pinfo.mount_pont: 
-            self.info_tb.add_row("Free Size", self.pinfo.free_size_str)
-            # self.info_tb.add_row("Used Size", self.pinfo.used_size)
-            self.info_tb.add_row("Used Size", self.pinfo.used_size_str)
-            self.info_tb.add_row("Mount Point", self.pinfo.mount_pont)
+        self.info_tb.add_row("UUID", data.uuid)
+        self.info_tb.add_row("Size", data.size_str)
+        
+        if data.is_mounted():
+            self.info_tb.add_row("Mount Point", data.mount_point)
+            self.info_tb.add_row("Free Size", data.free_size_str)
+            self.info_tb.add_row("Used Size", data.used_size_str)
+            self.info_tb.add_row("Usage", f"{data.used_percent*100:.1f}%")
         else:
-            self.info_tb.add_row("Mount Point", "[b]Not mounted[/b]")
-            
-        self.info_tb.add_row('','')
-        # self.query_one('#mess').update(str(self.is_active))
+            self.info_tb.add_row("Mount Point", "[i]Not mounted[/i]")
 
-    # def on(self, event: Button.Pressed) -> None:
-    #     self.app.pop_screen()
+        self.info_tb.cursor_type = "row"
+
 
 class PartUsageBar(Widget):
-    def __init__(self, free_percent: float = 0.0):
+    free_percent = reactive(1.0)
+
+    def __init__(self, free_percent: float = 1.0):
         super().__init__()
         self.free_percent = free_percent
 
     def compose(self) -> ComposeResult:
-        # with Horizontal(classes='box'):
         yield Static("", id="occupy_space")
         yield Static("", id="free_space")
 
-    def on_mount(self) -> None:
-        self.query_one("#occupy_space").styles.width = f"{(1-self.free_percent)*100:.0f}%"
-        self.query_one("#free_space").styles.width = f"{self.free_percent*100:.0f}%"
+    def watch_free_percent(self, value: float) -> None:
+        self.update_bar()
 
-        
-class PartBox(Static):
+    def on_mount(self) -> None:
+        self.update_bar()
+
+    def update_bar(self) -> None:
+        try:
+            occupy = self.query_one("#occupy_space")
+            free = self.query_one("#free_space")
+            occupy.styles.width = f"{(1-self.free_percent)*100:.0f}%"
+            free.styles.width = f"{self.free_percent*100:.0f}%"
+        except Exception:
+            pass
+
+
+class PartBox(Widget):
+    can_focus = True
     show_used = reactive(False)
 
-    def __init__(self, pinfo: PartitionInfo):
-        super().__init__()
+    def __init__(self, pinfo: PartitionInfo, **kwargs):
+        super().__init__(**kwargs)
         self.pinfo = pinfo
-        if self.pinfo.mount_pont:
-            self.free_percent = self.pinfo.free_size / self.pinfo.size
-        else:
-            self.free_percent = 1.0
 
     def compose(self):
         with Vertical():
-            yield Static(f"[b]{self.pinfo.label} [/b]")
-            yield PartUsageBar(self.free_percent)
-            yield Static(
-                f"{self.pinfo.free_size_str} free of {self.pinfo.size_str} ({self.pinfo.type.upper()})",
-                id="size_info",
-            )
+            display_name = self.pinfo.label or self.pinfo.part_name or self.pinfo.name
+            
+            yield Static(f"[b]{display_name}[/b]", id="part_label")
+            self.usage_bar = PartUsageBar(self.pinfo.free_percent)
+            yield self.usage_bar
+            yield Static("", id="size_info")
 
     def on_mount(self):
-        self.border_title = self.pinfo.name
+        self.border_title = self.pinfo.name + f" #{self.id}"
+        self.update_info()
 
-    def watch_show_used(self, show_used: bool):
+    def rebuild(self, new_info: PartitionInfo):
+        self.pinfo = new_info
+        self.update_info()
+        self.recompose()
+
+    def update_info(self):
         size_info_widget = self.query_one("#size_info")
-        if self.pinfo.mount_pont:
-            if show_used:
+        if self.pinfo.is_mounted():
+            if self.show_used:
                 size_info_widget.update(
                     f"{self.pinfo.used_size_str} used of {self.pinfo.size_str} ({self.pinfo.type.upper()})"
                 )
@@ -119,54 +130,54 @@ class PartBox(Static):
             size_info_widget.update(
                 f"{self.pinfo.size_str} ({self.pinfo.type.upper()})"
             )
+        
+        self.usage_bar.free_percent = self.pinfo.free_percent
 
-
-PBOX_HEIGHT = 5
-NUMBER_OF_COLS = 3
+    def watch_show_used(self, show_used: bool):
+        self.update_info()
 
 
 class BlockDeviceBox(Widget):
     n_cols = reactive(NUMBER_OF_COLS)
 
-
-    def __init__(self, info: BlockDevice):
-        super().__init__()
+    def __init__(self, info: BlockDevice, b_idx: int, **kwargs):
+        super().__init__(**kwargs)
         self.block_data = info
-        self.part_len = len(partition_dict[self.block_data.name])
+        self.b_idx = b_idx
+        self.partitions = device_manager.get_partitions(self.block_data)
+        self.part_len = len(self.partitions)
 
     def compose(self) -> ComposeResult:
-        for part in partition_dict[self.block_data.name]:
-            yield PartBox(part)
+        for p_idx, part in enumerate(self.partitions):
+            yield PartBox(part, id=f"p_{self.b_idx}_{p_idx}")
 
     def on_mount(self):
-        if self.block_data.model_family:
-            title_str = f"{self.block_data.model_family:<40} {self.block_data.size_str}"
-        else:
-            title_str = f"{self.block_data.model:<40} {self.block_data.size_str}"
+        model = self.block_data.model_family or self.block_data.model
+        title_str = f"{model:<40}  #{self.id} {self.block_data.size_str}"
 
-        if self.block_data.type == 'NVME' or self.block_data.type == 'SSD':
-            self.styles.border_title_background = "#5c8d3bff"
+        if self.block_data.type in ['NVME', 'SSD']:
+            self.add_class("ssd")
 
-        self.border_title = title_str 
+        self.border_title = title_str
         self.border_subtitle = self.block_data.name
-
+        self.watch_n_cols()
 
     def watch_n_cols(self):
-        # update height of block container  
-        self.NUMBER_OF_ROWS = math.ceil(self.part_len/self.n_cols)
-        self.styles.height = self.NUMBER_OF_ROWS*PBOX_HEIGHT + 3
+        self.NUMBER_OF_ROWS = math.ceil(self.part_len / self.n_cols) if self.n_cols > 0 else 1
+        self.styles.height = self.NUMBER_OF_ROWS * PBOX_HEIGHT + 2
         self.styles.grid_size_columns = self.n_cols
 
-    def on_resize(self):
-        if self.size.width < 100:
-            self.n_cols = NUMBER_OF_COLS -1 
+    def on_resize(self, event: events.Resize):
+        if event.size.width < 80:
+            self.n_cols = 1
+        elif event.size.width < 120:
+            self.n_cols = 2
         else:
             self.n_cols = NUMBER_OF_COLS
 
 
 class DiskTuiApp(App):
     CSS_PATH = "disk_tui.tcss"
-    SCREENS = {"partition_info": InfoBox}
 
     BINDINGS = [
         ("j", "move_ud(1)", "Down"),
@@ -174,89 +185,112 @@ class DiskTuiApp(App):
         ("l", "move_lr(1)", "Right"),
         ("h", "move_lr(-1)", "Left"),
         ("i", "show_info", "Info"),
-        ("m", 'mount_partition', 'Mount'),
-        ("u", "free_toggle", "free/usage toggle"),
-
+        ("m", "mount_partition", "Mount"),
+        ("M", "umount_partition", "Unmount"),
+        ("u", "toggle_usage", "Usage Toggle"),
+        ("r", "refresh", "Refresh"),
         ("q", "quit", "Quit"),
     ]
-    idx = reactive(0)
+
     b_idx = reactive(0)
-    info_box = None
+    p_idx = reactive(0)
 
     def compose(self) -> ComposeResult:
-        # yield Static("fuck", id="debug_message")
         yield Header()
-        for block in block_devices:
-            yield BlockDeviceBox(block)
-        
+        with VerticalScroll(id="main_container"):
+            for b_idx, block in enumerate(device_manager.block_devices):
+                yield BlockDeviceBox(block, b_idx, id=f"block_{b_idx}")
         yield Footer()
 
     def on_mount(self):
-        current_block = self.query(BlockDeviceBox)[self.b_idx]
-        self.query_one(PartBox).add_class('selected')
-        self.total_parts = len(current_block.query(PartBox))
+        self._navigate_to(0, 0)
 
 
+    # ── helpers ──────────────────────────────────────────────
 
+    @property
+    def current_part_box(self) -> PartBox:
+        """Returns the currently selected PartBox widget based on b_idx and p_idx."""
+        return self.query_one(f"#p_{self.b_idx}_{self.p_idx}", PartBox)
+
+    def _navigate_to(self, b_idx: int, p_idx: int) -> None:
+        """
+        Updates the current selection to the specified block and partition.
+        Handles wrapping and ensures the target is visible.
+        """
+        n_blocks = len(device_manager.block_devices)
+        if n_blocks == 0: return
+
+        # Update block index with wrapping
+        self.b_idx = b_idx % n_blocks
+        
+        # Get number of partitions in target block to wrap partition index
+        target_block = self.query_one(f"#block_{self.b_idx}", BlockDeviceBox)
+        n_parts = target_block.part_len
+        self.p_idx = p_idx % n_parts if n_parts > 0 else 0
+
+        # Update visual selection
+        for pb in self.query(".selected"):
+            pb.remove_class("selected")
+
+        if n_parts > 0:
+            target = self.current_part_box
+            target.add_class("selected")
+            target.scroll_visible()
+
+    # ── actions ──────────────────────────────────────────────
+
+    def action_move_lr(self, dir_: int) -> None:
+        """Move selection Left/Right within the current block device."""
+        self._navigate_to(self.b_idx, self.p_idx + dir_)
+
+    def action_move_ud(self, dir_: int) -> None:
+        """Move selection Up/Down between block devices."""
+        self._navigate_to(self.b_idx + dir_, self.p_idx)
+
+    def action_mount_partition(self):
+        """Attempts to mount the currently selected partition."""
+        part_box = self.current_part_box
+        if not part_box: 
+            return
+        
+        if device_manager.mount_partition(part_box.pinfo):
+            part_box.update_info()
+            self.notify(f"Mounted {part_box.pinfo.name}")
+        else:
+            self.notify(f"Failed to mount {part_box.pinfo.name}", severity="error")
+
+    def action_umount_partition(self):
+        """Attempts to unmount the currently selected partition."""
+        part_box = self.current_part_box
+        if not part_box: return
+        
+        if device_manager.umount_partition(part_box.pinfo):
+            part_box.update_info()
+            self.notify(f"Unmounted {part_box.pinfo.name}")
+        else:
+            self.notify(f"Failed to unmount {part_box.pinfo.name}", severity="error")
 
     def action_show_info(self):
-        self.info_box = InfoBox(self.b_idx, self.idx)
-        self.push_screen(self.info_box)
+        """Opens the detailed information modal for the selected partition."""
+        part_box = self.current_part_box
+        if part_box:
+            self.push_screen(InfoBox(part_box.pinfo))
 
-    
-    def action_move_lr(self, dir_):
-        current_block = self.query(BlockDeviceBox)[self.b_idx]
-        # remove current selected partition box
-        current_block.query(PartBox)[self.idx].remove_class('selected')
-
-        self.idx = (self.idx + dir_) % len(current_block.query(PartBox))
-
-        current_block.query(PartBox)[self.idx].add_class('selected')
-        current_block.query(PartBox)[self.idx].scroll_visible()
-
-        if self.info_box and self.info_box.is_attached:
-            self.app.pop_screen()
-            self.action_show_info()
-            # self.info_box = InfoBox(self.b_idx, self.idx)
-            # self.push_screen(self.info_box)
-
-
-
-    def action_move_ud(self, dir_):
-        current_block = self.query(BlockDeviceBox)[self.b_idx]
-        # remove current selected partition box
-        current_block.query(PartBox)[self.idx].remove_class('selected')
-
-        self.b_idx = (self.b_idx + dir_) % len(block_devices)
-
-        self.idx = 0
-        next_block = self.query(BlockDeviceBox)[self.b_idx]
-
-        next_block.query_one(PartBox).add_class('selected')
-        next_block.query_one(PartBox).scroll_visible()
-
-        if self.info_box and self.info_box.is_attached:
-            self.app.pop_screen()
-            self.action_show_info()
-
-        # self.query_one('#debug_message').update( str(self.info_box.is_active))
-
-
-    def action_free_toggle(self):
-        # To keep all boxes in sync, we check the state of the first one
-        # and set all to the opposite of that.
+    def action_toggle_usage(self):
         all_part_boxes = self.query(PartBox)
         if not all_part_boxes:
             return
-        
         target_state = not all_part_boxes[0].show_used
         for pbox in all_part_boxes:
             pbox.show_used = target_state
+
 
     def action_quit(self):
         self.exit()
 
 
 if __name__ == "__main__":
+    device_manager.refresh()
     app = DiskTuiApp()
     app.run()
