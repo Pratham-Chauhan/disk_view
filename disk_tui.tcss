@@ -48,6 +48,9 @@ PartUsageBar {
 .selected {
     border: heavy #f9e54dff
 }
+.ssd {
+    border: double hsla(90, 70%, 62%, 1.00);
+}
 
 #occupy_space {
     background: #25a0da;

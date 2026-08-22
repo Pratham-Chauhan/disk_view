@@ -1,60 +1,8 @@
 import os
 import subprocess
-from typing import Dict, List, Literal, Optional
-from pydantic import BaseModel, computed_field
 from diskinfo import DiskInfo, Disk
-
-
-class BlockDevice(BaseModel):
-    model_family: Optional[str] = None
-    model: str
-    name: str
-    path: str
-    type: Literal['HDD', 'SSD', 'NVME', 'LOOP']
-    size: int
-    size_str: str
-
-
-class PartitionInfo(BaseModel):
-    name: str
-    path: str
-    type: str
-    part_name: str
-    label: str
-    uuid: str
-    size: int
-    size_str: str
-    free_size: int = 0
-    free_size_str: str = "N/A"
-    mount_point: str = ""
-
-    @computed_field
-    @property
-    def used_size(self) -> int:
-        return self.size - self.free_size
-
-    @computed_field
-    @property
-    def used_size_str(self) -> str:
-        if self.used_size < 0: return "0 GB"
-        return f"{self.used_size / (1024**3):,.1f} GiB"
-
-    @computed_field
-    @property
-    def used_percent(self) -> float:
-        if not self.mount_point or self.size == 0:
-            return 0.0
-        return (self.used_size / self.size)
-
-    @computed_field
-    @property
-    def free_percent(self) -> float:
-        if not self.mount_point or self.size == 0:
-            return 1.0
-        return (self.free_size / self.size)
-
-    def is_mounted(self) -> bool:
-        return bool(self.mount_point)
+from models import BlockDevice, PartitionInfo
+from typing import List, Dict, Optional
 
 
 class DeviceManager:
@@ -73,7 +21,7 @@ class DeviceManager:
     def partitions(self) -> Dict[str, List[PartitionInfo]]:
         return self._partitions
 
-    def get_partitions(self, block: BlockDevice) -> List[PartitionInfo]:
+    def get_all_partitions(self, block: BlockDevice) -> List[PartitionInfo]:
         return self._partitions.get(block.name, [])
 
     @staticmethod
@@ -119,9 +67,10 @@ class DeviceManager:
         disk = Disk(disk_name)
         
         for partition in disk.get_partition_list():
-            fstype = partition.get_fs_type()
+            fs = partition.get_filesystem()
+            fstype = fs.get_fs_type()
+            part_label = fs.get_fs_label() or ""
             part_name = partition.get_part_label() or ""
-            part_label = partition.get_fs_label() or ""
 
             size, unit = partition.get_part_size_in_hrf()
             
@@ -132,10 +81,10 @@ class DeviceManager:
 
             # Only include common data partitions to avoid clutter
             if fstype in ['vfat', 'ntfs', 'ext4', 'btrfs', 'exfat', 'xfs']:
-                f_size = partition.get_fs_free_size()
+                f_size = fs.get_fs_free_size()
                 if f_size is not None:
                     free_size = f_size * 512
-                    fsize_hr, funit = partition.get_fs_free_size_in_hrf()
+                    fsize_hr, funit = fs.get_fs_free_size_in_hrf()
                     free_size_str = f"{fsize_hr:,.1f} {funit}"
                 else:
                     free_size = 0
@@ -147,12 +96,12 @@ class DeviceManager:
                     type=fstype,
                     part_name=part_name,
                     label=part_label,
-                    uuid=partition.get_fs_uuid() or "",
+                    uuid=fs.get_fs_uuid() or "",
                     size=partition.get_part_size() * 512,
                     size_str=f"{int(size)} {unit}",
                     free_size=free_size,
                     free_size_str=free_size_str,
-                    mount_point=partition.get_fs_mounting_point() or "",
+                    mount_point=fs.get_fs_mounting_point() or "",
                 )
 
                 # Filter out very small partitions if desired (e.g. < 100MB)
@@ -206,5 +155,4 @@ class DeviceManager:
             return False
 
 
-# Singleton instance
-device_manager = DeviceManager()
+
