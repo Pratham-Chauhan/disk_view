@@ -2,7 +2,7 @@ import os
 import subprocess
 from diskinfo import DiskInfo, Disk
 from models import BlockDevice, PartitionInfo
-from typing import List, Dict, Optional
+from typing import List, Dict, Optional, Tuple
 
 
 class DeviceManager:
@@ -102,6 +102,7 @@ class DeviceManager:
                     free_size=free_size,
                     free_size_str=free_size_str,
                     mount_point=fs.get_fs_mounting_point() or "",
+                    disk_parent=disk_name
                 )
 
                 # Filter out very small partitions if desired (e.g. < 100MB)
@@ -111,48 +112,51 @@ class DeviceManager:
         return parts
 
     def refresh_partition_info(self, part: PartitionInfo) -> None:
-        """Update a single partition's info (e.g. after mount)."""
-        # Find the disk name from part name (e.g. sda1 -> sda)
-        # This is a bit naive but works for most linux naming
-        import re
-        match = re.match(r'([a-z]+[a-z])\d+', part.name)
-        if not match:
-            match = re.match(r'(nvme\d+n\d+)p\d+', part.name)
-        
-        if match:
-            disk_name = match.group(1)
-            updated_parts = self._fetch_partitions(disk_name)
-            for up in updated_parts:
-                if up.name == part.name:
-                    # Update fields in-place if possible or just replace in the list
-                    part.free_size = up.free_size
-                    part.free_size_str = up.free_size_str
-                    part.mount_point = up.mount_point
-                    break
+        """Update a single partition's info (e.g. after mount/umount)"""
+        updated_parts = self._fetch_partitions(part.disk_parent)
+        for up in updated_parts:
+            if up.name == part.name:
+                # Update fields in-place if possible or just replace in the list
+                part.free_size = up.free_size
+                part.free_size_str = up.free_size_str
+                part.mount_point = up.mount_point
+                break
 
-    def mount_partition(self, part: PartitionInfo) -> bool:
-        if part.is_mounted():
-            return True
+    @staticmethod
+    def _subprocess_error_message(error: subprocess.CalledProcessError) -> str:
+        output = error.stderr or error.output or ""
+        message = output.strip()
+        if message:
+            return message
+
+        return f"Command failed with exit code {error.returncode}."
+
+    def mount_partition(self, part: PartitionInfo) -> Tuple[bool, str]:
+        if part.is_mounted:
+            return True, ""
 
         # Use UUID if available, else name
         target_name = part.uuid if part.uuid else part.name
         target = os.path.join('/mnt/', target_name)
 
         try:
-            subprocess.run(['sudo', 'mkdir', '-p', target], check=True, capture_output=True)
-            subprocess.run(['sudo', 'mount', part.path, target], check=True, capture_output=True)
+            subprocess.run(['sudo', 'mkdir', '-p', target], check=True, capture_output=True, text=True)
+            subprocess.run(['sudo', 'mount', part.path, target], check=True, capture_output=True, text=True)
             self.refresh_partition_info(part)
-            return True
-        except subprocess.CalledProcessError:
-            return False
+            # if not part.mount_point:
+            #     part.mount_point = target
+            return True, ""
+        except subprocess.CalledProcessError as error:
+            return False, self._subprocess_error_message(error)
 
-    def umount_partition(self, part: PartitionInfo) -> bool:
+    def umount_partition(self, part: PartitionInfo) -> Tuple[bool, str]:
         try:
-            subprocess.run(['sudo', 'umount', part.path], check=True, capture_output=True)
+            subprocess.run(['sudo', 'umount', part.path], check=True, capture_output=True, text=True)
             self.refresh_partition_info(part)
-            return True
-        except subprocess.CalledProcessError:
-            return False
-
-
+            if part.mount_point:
+                part.mount_point = ""
+            return True, ""
+        
+        except subprocess.CalledProcessError as error:
+            return False, self._subprocess_error_message(error)
 
