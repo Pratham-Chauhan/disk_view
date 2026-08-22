@@ -1,14 +1,20 @@
-InfoBox {
+InfoScreen {
     align: right top;
     background: rgba(9, 9, 124, 0);
+    # height: 10;
+
 }
+#info_modal {
+    width: 32;
+}
+
 #info_tb{
     # background: #8e454578;
     # layout: grid;
     # grid-size: 2 2;
     margin: 1;
     # height: 13;
-    width: 40
+    width: 32
 }
 
 DiskTuiApp {

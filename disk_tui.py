@@ -3,7 +3,7 @@ from textual.app import App, ComposeResult
 from textual.reactive import reactive
 from textual.widgets import DataTable, Footer, Header, Static
 from textual.widget import Widget
-from textual.screen import ModalScreen
+from textual.screen import ModalScreen, Screen
 from textual.containers import Vertical, VerticalScroll
 from textual import events
 
@@ -14,32 +14,34 @@ NUMBER_OF_COLS = 3
 # Singleton instance
 device_manager = DeviceManager()
 
-class InfoBox(ModalScreen):
+class InfoScreen(Screen):
     BINDINGS = [
         ("escape", "app.pop_screen", "Close"),
         ("i", "app.pop_screen", "Close"),
         ("q", "app.pop_screen", "Close"),
     ]
 
-    def __init__(self, pinfo: PartitionInfo, **kwargs):
-        super().__init__(**kwargs)
-        self.pinfo = pinfo
+    def __init__(self):
+        super().__init__()
+        self.info_tb = DataTable(id="info_tb", zebra_stripes=True)
+        self.header_text = Static("", id="info_title")
 
     def compose(self) -> ComposeResult:
         with Vertical(id="info_modal"):
-            yield Static(f"[b]Details for {self.pinfo.name}[/b]", id="info_title")
-            self.info_tb = DataTable(id="info_tb")
+            yield self.header_text
             yield self.info_tb
             yield Static("Press ESC or 'i' to close", id="info_footer")
 
-    def on_mount(self):
-        self.update_data()
+    # def on_mount(self):
+    #     self.update_data()
 
-    def update_data(self):
+
+    def update_data(self, data: PartitionInfo):
         self.info_tb.clear(columns=True)
         self.info_tb.add_columns("Key", "Value")
 
-        data = self.pinfo
+        # data = self.pinfo
+        self.header_text.content = f"[b]Details for {data.name}[/b]"
         self.info_tb.add_row("Name", data.name)
         self.info_tb.add_row("Path", data.path)
         self.info_tb.add_row("Type", data.type)
@@ -52,11 +54,11 @@ class InfoBox(ModalScreen):
         self.info_tb.add_row("UUID", data.uuid)
         self.info_tb.add_row("Size", data.size_str)
         
-        if data.is_mounted():
+        if data.is_mounted:
             self.info_tb.add_row("Mount Point", data.mount_point)
             self.info_tb.add_row("Free Size", data.free_size_str)
             self.info_tb.add_row("Used Size", data.used_size_str)
-            self.info_tb.add_row("Usage", f"{data.used_percent*100:.1f}%")
+            self.info_tb.add_row("Usage", f"{data.used_percent:.2f}%")
         else:
             self.info_tb.add_row("Mount Point", "[i]Not mounted[/i]")
 
@@ -84,8 +86,8 @@ class PartUsageBar(Widget):
         try:
             occupy = self.query_one("#occupy_space")
             free = self.query_one("#free_space")
-            occupy.styles.width = f"{(1-self.free_percent)*100:.0f}%"
-            free.styles.width = f"{self.free_percent*100:.0f}%"
+            occupy.styles.width = f"{(100-self.free_percent)}%"
+            free.styles.width = f"{self.free_percent}%"
         except Exception:
             pass
 
@@ -100,7 +102,7 @@ class PartBox(Widget):
 
     def compose(self):
         with Vertical():
-            display_name = self.pinfo.label or self.pinfo.part_name or self.pinfo.name
+            display_name = self.pinfo.label or self.pinfo.part_name or ""
             
             yield Static(f"[b]{display_name}[/b]", id="part_label")
             self.usage_bar = PartUsageBar(self.pinfo.free_percent)
@@ -108,17 +110,17 @@ class PartBox(Widget):
             yield Static("", id="size_info")
 
     def on_mount(self):
-        self.border_title = self.pinfo.name + f" #{self.id}"
+        self.border_title = self.pinfo.name #+ f" #{self.id}"
         self.update_info()
 
-    def rebuild(self, new_info: PartitionInfo):
-        self.pinfo = new_info
-        self.update_info()
-        self.recompose()
+    # def rebuild(self, new_info: PartitionInfo):
+    #     self.pinfo = new_info
+    #     self.update_info()
+    #     self.recompose()
 
     def update_info(self):
         size_info_widget = self.query_one("#size_info")
-        if self.pinfo.is_mounted():
+        if self.pinfo.is_mounted:
             if self.show_used:
                 size_info_widget.update(
                     f"{self.pinfo.used_size_str} used of {self.pinfo.size_str} ({self.pinfo.type.upper()})"
@@ -154,7 +156,7 @@ class BlockDeviceBox(Widget):
 
     def on_mount(self):
         model = self.block_data.model_family or self.block_data.model
-        title_str = f"{model:<40}"  #{self.id} {self.block_data.size_str}"
+        title_str = f"{model:<40} {self.block_data.size_str}"
 
         if self.block_data.type in ['NVME', 'SSD']:
             self.add_class("ssd")
@@ -198,7 +200,7 @@ class DiskTuiApp(App):
         self.b_idx = 0
         self.p_idx = 0
         self.devices = device_manager.block_devices
-        
+        self.ibox = None
 
     def compose(self) -> ComposeResult:
         yield Header()
@@ -268,6 +270,9 @@ class DiskTuiApp(App):
         next_moves = self._checking_next_move(self.b_idx, self.p_idx + dir_, "lr")
         if next_moves:
             self._navigate_to(*next_moves)
+
+            if self.ibox: # update info box as well
+                self.ibox.update_data(self.current_selected.pinfo)
         else:
             print('Next move not possible')
 
@@ -279,39 +284,54 @@ class DiskTuiApp(App):
         next_moves =  self._checking_next_move(self.b_idx + dir_, self.p_idx, "ud")
         if next_moves:
             self._navigate_to(*next_moves)
+
+            # update info box as well
+            if self.ibox: 
+                self.ibox.update_data(self.current_selected.pinfo)
         else:
             print('Next move not possible')
 
 
-
+    # Mount Partition
     def action_mount_partition(self):
         """Attempts to mount the currently selected partition."""
         part_box = self.current_selected
         if not part_box: 
             return
         
-        if device_manager.mount_partition(part_box.pinfo):
+        success, message = device_manager.mount_partition(part_box.pinfo)
+        if success:
             part_box.update_info()
+            if self.ibox: 
+                self.ibox.update_data(part_box.pinfo)
             self.notify(f"Mounted {part_box.pinfo.name}")
         else:
-            self.notify(f"Failed to mount {part_box.pinfo.name}", severity="error")
+            self.notify(message, title=f"Failed to mount {part_box.pinfo.name}", severity="error")
 
+    # Unmount Partition
     def action_umount_partition(self):
         """Attempts to unmount the currently selected partition."""
         part_box = self.current_selected
         if not part_box: return
         
-        if device_manager.umount_partition(part_box.pinfo):
+        success, message = device_manager.umount_partition(part_box.pinfo)
+        if success:
             part_box.update_info()
+            if self.ibox:
+                self.ibox.update_data(part_box.pinfo)
+
             self.notify(f"Unmounted {part_box.pinfo.name}")
         else:
-            self.notify(f"Failed to unmount {part_box.pinfo.name}", severity="error")
+            self.notify(message, title=f"Failed to unmount {part_box.pinfo.name}", severity="error")
 
     def action_show_info(self):
         """Opens the detailed information modal for the selected partition."""
         part_box = self.current_selected
         if part_box:
-            self.push_screen(InfoBox(part_box.pinfo))
+            self.ibox = InfoScreen() 
+            self.ibox.update_data(part_box.pinfo)
+
+            self.push_screen(self.ibox)
 
     def action_toggle_usage(self):
         all_part_boxes = self.query(PartBox)
@@ -320,6 +340,9 @@ class DiskTuiApp(App):
         target_state = not all_part_boxes[0].show_used
         for pbox in all_part_boxes:
             pbox.show_used = target_state
+
+    def action_refresh(self):
+        ... 
 
     def action_quit(self):
         self.exit()
