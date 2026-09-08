@@ -1,7 +1,7 @@
 import os
 import subprocess
 from diskinfo import DiskInfo, Disk
-from models import BlockDevice, PartitionInfo
+from .models import BlockDevice, PartitionInfo
 from typing import List, Dict, Optional, Tuple
 
 COMMON_FS = {

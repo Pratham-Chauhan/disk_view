@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "disk_view"
+version = "0.2.0"
+description = "A Textual-based TUI for viewing and managing disk partitions"
+requires-python = ">=3.11"
+dependencies = [
+    "textual>=8.2",
+    "diskinfo>=4.1",
+    "pydantic>=2.12",
+]
+
+[project.scripts]
+disk-view = "disk_view.disk_tui:main"
+
+[tool.setuptools]
+packages = ["disk_view"]
+
+[tool.setuptools.package-data]
+disk_view = ["*.tcss"]
