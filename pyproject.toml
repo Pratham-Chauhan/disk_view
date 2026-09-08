@@ -5,8 +5,13 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "disk_view"
 version = "0.2.0"
-description = "A Textual-based TUI for viewing and managing disk partitions"
-requires-python = ">=3.11"
+description = "A Textual-based TUI for viewing and mounting disk partitions"
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [
+    { name = "Pratham Chauhan", email = "prathamchauhan.coding42@gmail.com" },
+]
+
 dependencies = [
     "textual>=8.2",
     "diskinfo>=4.1",
