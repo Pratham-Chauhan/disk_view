@@ -4,7 +4,16 @@ from diskinfo import DiskInfo, Disk
 from models import BlockDevice, PartitionInfo
 from typing import List, Dict, Optional, Tuple
 
-
+COMMON_FS = {
+    "ext4",
+    "xfs",
+    "btrfs",
+    "ntfs",
+    "ntfs3",
+    "vfat",
+    "exfat",
+    "f2fs",
+}
 class DeviceManager:
     """Repository pattern: single source of truth for all block devices & partitions."""
 
@@ -24,6 +33,10 @@ class DeviceManager:
     def get_all_partitions(self, block: BlockDevice) -> List[PartitionInfo]:
         return self._partitions.get(block.name, [])
 
+    def get_partitons_count(self, block: BlockDevice) -> int:
+        return len(self._partitions.get(block.name, []))
+
+    
     @staticmethod
     def _get_model_family(block_path: str) -> Optional[str]:
         try:
@@ -74,13 +87,13 @@ class DeviceManager:
 
             size, unit = partition.get_part_size_in_hrf()
             
-            if 'EFI system' in part_name or fstype == 'vfat' and part_name == '':
+            if ('EFI system' in part_name) or (fstype == 'vfat' and part_name == ''):
                 # Potentially skip small EFI or boot partitions if desired, 
                 # but let's keep it consistent.
-                pass
+                ...
 
             # Only include common data partitions to avoid clutter
-            if fstype in ['vfat', 'ntfs', 'ext4', 'btrfs', 'exfat', 'xfs']:
+            if fstype in COMMON_FS:
                 f_size = fs.get_fs_free_size()
                 if f_size is not None:
                     free_size = f_size * 512
@@ -106,8 +119,8 @@ class DeviceManager:
                 )
 
                 # Filter out very small partitions if desired (e.g. < 100MB)
-                if p.size > 100 * 1024 * 1024:
-                    parts.append(p)
+                # if p.size > 100 * 1024 * 1024:
+                parts.append(p)
 
         return parts
 

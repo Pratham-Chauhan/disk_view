@@ -18,11 +18,13 @@ class PartitionInfo(BaseModel):
     part_name: str
     label: str
     uuid: str
+    mount_point: str = ""
+    disk_parent: str
     size: int
     size_str: str
     free_size: int = 0
     free_size_str: str = "N/A"
-    mount_point: str = ""
+
 
     @computed_field
     @property
@@ -40,14 +42,15 @@ class PartitionInfo(BaseModel):
     def used_percent(self) -> float:
         if not self.mount_point or self.size == 0:
             return 0.0
-        return (self.used_size / self.size)
+        return round((self.used_size / self.size) * 100, 2)
 
     @computed_field
     @property
     def free_percent(self) -> float:
         if not self.mount_point or self.size == 0:
-            return 1.0
-        return (self.free_size / self.size)
+            return 100.0
+        return round((self.free_size / self.size) * 100, 2)
 
+    @property
     def is_mounted(self) -> bool:
         return bool(self.mount_point)

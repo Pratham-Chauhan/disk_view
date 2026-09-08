@@ -1,11 +1,11 @@
 InfoScreen {
     align: right top;
     background: rgba(9, 9, 124, 0);
-    # height: 10;
 
 }
 #info_modal {
-    width: 32;
+    width: 34;
+    height: 45%;
 }
 
 #info_tb{
@@ -14,7 +14,7 @@ InfoScreen {
     # grid-size: 2 2;
     margin: 1;
     # height: 13;
-    width: 32
+    width: 34
 }
 
 DiskTuiApp {
@@ -58,6 +58,11 @@ PartUsageBar {
     border: double hsla(90, 70%, 62%, 1.00);
 }
 
+.hidden {
+    display: none;
+    background: #4a4a4aff
+
+}
 #occupy_space {
     background: #25a0da;
     width: 67%;

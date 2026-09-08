@@ -14,6 +14,7 @@ NUMBER_OF_COLS = 3
 # Singleton instance
 device_manager = DeviceManager()
 
+
 class InfoScreen(Screen):
     BINDINGS = [
         ("escape", "app.pop_screen", "Close"),
@@ -35,7 +36,6 @@ class InfoScreen(Screen):
     # def on_mount(self):
     #     self.update_data()
 
-
     def update_data(self, data: PartitionInfo):
         self.info_tb.clear(columns=True)
         self.info_tb.add_columns("Key", "Value")
@@ -53,12 +53,12 @@ class InfoScreen(Screen):
 
         self.info_tb.add_row("UUID", data.uuid)
         self.info_tb.add_row("Size", data.size_str)
-        
+
         if data.is_mounted:
-            self.info_tb.add_row("Mount Point", data.mount_point)
             self.info_tb.add_row("Free Size", data.free_size_str)
             self.info_tb.add_row("Used Size", data.used_size_str)
             self.info_tb.add_row("Usage", f"{data.used_percent:.2f}%")
+            self.info_tb.add_row("Mount Point", data.mount_point)
         else:
             self.info_tb.add_row("Mount Point", "[i]Not mounted[/i]")
 
@@ -68,7 +68,7 @@ class InfoScreen(Screen):
 class PartUsageBar(Widget):
     free_percent = reactive(1.0)
 
-    def __init__(self, free_percent: float = 1.0):
+    def __init__(self, free_percent: float):
         super().__init__()
         self.free_percent = free_percent
 
@@ -86,9 +86,11 @@ class PartUsageBar(Widget):
         try:
             occupy = self.query_one("#occupy_space")
             free = self.query_one("#free_space")
+
             occupy.styles.width = f"{(100-self.free_percent)}%"
             free.styles.width = f"{self.free_percent}%"
-        except Exception:
+        except Exception as e:
+            print('Error in PartUsageBar:', e)
             pass
 
 
@@ -99,24 +101,31 @@ class PartBox(Widget):
     def __init__(self, pinfo: PartitionInfo, **kwargs):
         super().__init__(**kwargs)
         self.pinfo = pinfo
+        # self.small_p = pinfo.size <= (100 * 1024 * 1024)
 
     def compose(self):
         with Vertical():
             display_name = self.pinfo.label or self.pinfo.part_name or ""
-            
+
             yield Static(f"[b]{display_name}[/b]", id="part_label")
+
             self.usage_bar = PartUsageBar(self.pinfo.free_percent)
             yield self.usage_bar
             yield Static("", id="size_info")
 
     def on_mount(self):
-        self.border_title = self.pinfo.name #+ f" #{self.id}"
+        self.border_title = self.pinfo.name  # + f" #{self.id}"
         self.update_info()
 
-    # def rebuild(self, new_info: PartitionInfo):
-    #     self.pinfo = new_info
-    #     self.update_info()
-    #     self.recompose()
+
+    def set_hidden(self, hidden: bool):
+        if hidden:
+            self.add_class("hidden")
+        else:
+            self.remove_class("hidden")
+
+    def is_navigable(self):
+        return not self.has_class("hidden")
 
     def update_info(self):
         size_info_widget = self.query_one("#size_info")
@@ -133,7 +142,7 @@ class PartBox(Widget):
             size_info_widget.update(
                 f"{self.pinfo.size_str} ({self.pinfo.type.upper()})"
             )
-        
+
         self.usage_bar.free_percent = self.pinfo.free_percent
 
     def watch_show_used(self, show_used: bool):
@@ -150,6 +159,8 @@ class BlockDeviceBox(Widget):
         self.partitions = device_manager.get_all_partitions(self.block_data)
         self.part_len = len(self.partitions)
 
+        self.nav_map = []
+
     def compose(self) -> ComposeResult:
         for p_idx, part in enumerate(self.partitions):
             yield PartBox(part, id=f"p_{self.b_idx}_{p_idx}")
@@ -163,10 +174,44 @@ class BlockDeviceBox(Widget):
 
         self.border_title = title_str
         self.border_subtitle = self.block_data.name
+        
+        self.update_navigation_map()
         self.watch_n_cols()
 
-    def watch_n_cols(self):
-        self.NUMBER_OF_ROWS = math.ceil(self.part_len / self.n_cols) if self.n_cols > 0 else 1
+    def update_navigation_map(self):
+        self.nav_map.clear()
+
+        for p_widget in self.query(PartBox):
+            if p_widget.is_navigable():
+                p_i = int(p_widget.id.split("_")[2])
+                self.nav_map.append(p_i)
+
+        print('nav map {} : {}'.format(self.id, self.nav_map))
+
+    def first_partition(self):
+        if not self.nav_map:
+            print('Error: empty nav map:', self.nav_map)
+            return None
+
+        return self.nav_map[0]
+
+    def next_partition(self, curr_p, inc) -> int | None:
+        if not self.nav_map:
+            print('Error: empty nav map:', self.nav_map)
+            return None
+        try:
+            current = self.nav_map.index(curr_p)
+            next_ = self.nav_map[(current + inc) % len(self.nav_map)]
+            return next_
+
+        except ValueError:
+            print('Error: current partition is not navigable:', curr_p)
+            return self.nav_map[0]
+
+    
+    def watch_n_cols(self): 
+        ''' Refresh block widget height and number of columns '''
+        self.NUMBER_OF_ROWS = math.ceil(len(self.nav_map) / self.n_cols) if self.n_cols > 0 else 1
         self.styles.height = self.NUMBER_OF_ROWS * PBOX_HEIGHT + 2
         self.styles.grid_size_columns = self.n_cols
 
@@ -178,6 +223,13 @@ class BlockDeviceBox(Widget):
         else:
             self.n_cols = NUMBER_OF_COLS
 
+from enum import Enum, auto
+
+class PartitionFilter(Enum):
+    ALL = auto()
+    HIDE_EXTRA = auto()
+    HIDE_EXTRA_PLUS = auto()
+
 
 class DiskTuiApp(App):
     CSS_PATH = "disk_tui.tcss"
@@ -187,36 +239,41 @@ class DiskTuiApp(App):
         ("k", "move_ud(-1)", "Up"),
         ("l", "move_lr(1)", "Right"),
         ("h", "move_lr(-1)", "Left"),
+        ("down", "move_ud(1)", "Down"),
+        ("up", "move_ud(-1)", "Up"),
+        ("right", "move_lr(1)", "Right"),
+        ("left", "move_lr(-1)", "Left"),
+
         ("i", "show_info", "Info"),
         ("m", "mount_partition", "Mount"),
         ("M", "umount_partition", "Unmount"),
         ("u", "toggle_usage", "Usage Toggle"),
         ("r", "refresh", "Refresh"),
+        ("p", "toggle_partition_filter", "all/hide<100MB/1GB>"),
         ("q", "quit", "Quit"),
     ]
 
     def __init__(self):
         super().__init__()
-        self.b_idx = 0
-        self.p_idx = 0
-        self.devices = device_manager.block_devices
+        self.b_idx = 0  # current selected block
+        self.p_idx = 0  # current selected partition
         self.ibox = None
+        self.partition_filter = PartitionFilter.ALL
 
     def compose(self) -> ComposeResult:
         yield Header()
         with VerticalScroll(id="main_container"):
-            for b_idx, block in enumerate(self.devices):
+            for b_idx, block in enumerate(device_manager.block_devices):
                 yield BlockDeviceBox(block, b_idx, id=f"block_{b_idx}")
 
         yield Footer()
 
     def on_mount(self):
-        next_moves = self._checking_next_move(0, 0)
+        next_moves = self.action_move_ud(0)
         if next_moves:
             self._navigate_to(*next_moves)
         else:
             print('Initial selection not possible')
-
 
     @property
     def current_selected(self) -> PartBox:
@@ -226,33 +283,63 @@ class DiskTuiApp(App):
     def part_exist(self, b_idx: int, p_idx: int) -> bool:
         return self.query_one_optional(f"#p_{b_idx}_{p_idx}", PartBox)
 
+    def action_move_lr(self, dir_):
+        """Move selection Left/Right within the current block device."""
+        target_block = self.query_one(f"#block_{self.b_idx}", BlockDeviceBox)
+        # look at navigation map and give next non-hidden partition
+        new_index = target_block.next_partition(self.p_idx, dir_)
+        print('New index is', new_index)
 
-    def _checking_next_move(self, x: int, y: int, dir_:str = 'lr') -> None:
-        print(f"Navigate to {x}, {y}")
+        if new_index is None:
+            print('Next move not possible - left/right')
 
-        # Update block index with wrapping
-        n_blocks = len(self.devices)
-        new_b_idx = x % n_blocks
-
-        # Get number of partitions in target block to wrap partition index
-        target_block = self.query_one(f"#block_{new_b_idx}", BlockDeviceBox)
-        n_parts = target_block.part_len
-        
-        if n_parts > 0:
-            if dir_ == 'ud':
-                new_p_idx = y 
-            elif dir_ == 'lr': 
-                new_p_idx = y % n_parts
-
-            if self.part_exist(new_b_idx, new_p_idx):
-                return (new_b_idx, new_p_idx)
-            else: 
-                return (new_b_idx, n_parts-1)
-            
         else:
-            return False
+            self._navigate_to(self.b_idx, new_index)
+            if self.ibox:  # update info box as well
+                self.ibox.update_data(self.current_selected.pinfo)
+
+    def action_move_ud(self, dir_):
+        """Move selection Up/Down between block devices."""
+        n_blocks = len(device_manager.block_devices)
+        new_b_idx = (self.b_idx + dir_) % n_blocks
+
+        target_block = self.query_one(f"#block_{new_b_idx}", BlockDeviceBox)
+        new_p_idx = target_block.first_partition()
+
+        if new_p_idx is None:
+            print('Next move not possible - up/down')
+        else:
+            self._navigate_to(new_b_idx, new_p_idx)
+            if self.ibox:  # update info box as well
+                self.ibox.update_data(self.current_selected.pinfo)
+
+    # def _checking_next_move(self, x: int, y: int, dir_: str = 'lr') -> tuple[int, int] | None:
+    #     print(f"Navigate to {x}, {y}")
+
+    #     # Update block index with wrapping
+    #     n_blocks = len(device_manager.block_devices)
+    #     new_b_idx = x % n_blocks
+
+    #     # Get number of partitions in target block to wrap partition index
+    #     target_block = self.query_one(f"#block_{new_b_idx}", BlockDeviceBox)
+    #     n_parts = target_block.part_len
+
+    #     if n_parts > 0:
+    #         if dir_ == 'ud':
+    #             new_p_idx = y
+    #         elif dir_ == 'lr':
+    #             new_p_idx = y % n_parts
+
+    #         if self.part_exist(new_b_idx, new_p_idx):
+    #             return (new_b_idx, new_p_idx)
+    #         else:  # go to last possible partition
+    #             return (new_b_idx, n_parts-1)
+
+        # else:
+        #     return False
 
     def _navigate_to(self, new_b_idx: int, new_p_idx: int) -> None:
+
         self.current_selected.remove_class("selected")
 
         self.b_idx = new_b_idx
@@ -262,47 +349,74 @@ class DiskTuiApp(App):
         target.add_class("selected")
         target.scroll_visible()
 
+        # print(target.pinfo.name, target.pinfo.free_percent, target.pinfo.mount_point)
+
+    def refresh_partition_visibility(self):
+
+        for part in self.query(PartBox):
+            if self.partition_filter == PartitionFilter.ALL:
+                part.set_hidden(False)
+
+            elif self.partition_filter == PartitionFilter.HIDE_EXTRA:
+                condition = part.pinfo.size < (200 * 1024 * 1024) # 100MB
+                part.set_hidden(condition)
+
+            elif self.partition_filter == PartitionFilter.HIDE_EXTRA_PLUS:
+                condition = part.pinfo.size <= (1024 * 1024 * 1024) # 1GB
+                part.set_hidden(condition)
+
+
+
     # ── actions ──────────────────────────────────────────────
 
-    def action_move_lr(self, dir_: int) -> None:
-        """Move selection Left/Right within the current block device."""
+    def action_toggle_partition_filter(self):
+        modes = list(PartitionFilter)
+        next_mode = modes[( modes.index(self.partition_filter) + 1) % len(modes)]
 
-        next_moves = self._checking_next_move(self.b_idx, self.p_idx + dir_, "lr")
-        if next_moves:
-            self._navigate_to(*next_moves)
+        self.partition_filter = next_mode
+        self.refresh_partition_visibility()
 
-            if self.ibox: # update info box as well
-                self.ibox.update_data(self.current_selected.pinfo)
-        else:
-            print('Next move not possible')
+        for _ in self.query(BlockDeviceBox):
+            _.update_navigation_map()
+            _.watch_n_cols()
 
+    # def action_move_lr(self, dir_: int) -> None:
+    #     """Move selection Left/Right within the current block device."""
 
+    #     next_moves = self._checking_next_move(self.b_idx, self.p_idx + dir_, "lr")
+    #     if next_moves:
+    #         self._navigate_to(*next_moves)
 
-    def action_move_ud(self, dir_: int) -> None:
-        """Move selection Up/Down between block devices."""
+    #         if self.ibox: # update info box as well
+    #             self.ibox.update_data(self.current_selected.pinfo)
+    #     else:
+    #         print('Next move not possible')
 
-        next_moves =  self._checking_next_move(self.b_idx + dir_, self.p_idx, "ud")
-        if next_moves:
-            self._navigate_to(*next_moves)
+    # def action_move_ud(self, dir_: int) -> None:
+    #     """Move selection Up/Down between block devices."""
 
-            # update info box as well
-            if self.ibox: 
-                self.ibox.update_data(self.current_selected.pinfo)
-        else:
-            print('Next move not possible')
+    #     next_moves =  self._checking_next_move(self.b_idx + dir_, self.p_idx, "ud")
+    #     if next_moves:
+    #         self._navigate_to(*next_moves)
 
+    #         # update info box as well
+    #         if self.ibox:
+    #             self.ibox.update_data(self.current_selected.pinfo)
+    #     else:
+    #         print('Next move not possible - up/down')
 
     # Mount Partition
+
     def action_mount_partition(self):
         """Attempts to mount the currently selected partition."""
         part_box = self.current_selected
-        if not part_box: 
+        if not part_box:
             return
-        
+
         success, message = device_manager.mount_partition(part_box.pinfo)
         if success:
             part_box.update_info()
-            if self.ibox: 
+            if self.ibox:
                 self.ibox.update_data(part_box.pinfo)
             self.notify(f"Mounted {part_box.pinfo.name}")
         else:
@@ -312,8 +426,9 @@ class DiskTuiApp(App):
     def action_umount_partition(self):
         """Attempts to unmount the currently selected partition."""
         part_box = self.current_selected
-        if not part_box: return
-        
+        if not part_box:
+            return
+
         success, message = device_manager.umount_partition(part_box.pinfo)
         if success:
             part_box.update_info()
@@ -328,7 +443,7 @@ class DiskTuiApp(App):
         """Opens the detailed information modal for the selected partition."""
         part_box = self.current_selected
         if part_box:
-            self.ibox = InfoScreen() 
+            self.ibox = InfoScreen()
             self.ibox.update_data(part_box.pinfo)
 
             self.push_screen(self.ibox)
@@ -342,7 +457,9 @@ class DiskTuiApp(App):
             pbox.show_used = target_state
 
     def action_refresh(self):
-        ... 
+        device_manager.refresh()
+        print("Refreshed")
+        self.refresh(recompose=True)
 
     def action_quit(self):
         self.exit()

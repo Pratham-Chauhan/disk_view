@@ -1,0 +1,3 @@
+textual>=8.2
+diskinfo>=4.1
+pydantic>=2.12
