@@ -5,16 +5,20 @@ InfoScreen {
 }
 #info_modal {
     width: 34;
-    height: 45%;
+    height: auto;
 }
 
 #info_tb{
     # background: #8e454578;
     # layout: grid;
     # grid-size: 2 2;
-    margin: 1;
+    margin: 0 0 1 0;
     # height: 13;
-    width: 34
+    width: 100%
+}
+#info_title {
+    text-align: center;
+    # background: red;
 }
 
 DiskTuiApp {
@@ -27,7 +31,8 @@ BlockDeviceBox {
     # grid-rows: 7;
     # grid-gutter: 1;
     border: solid hsla(90, 70%, 62%, 1.00);
-    border-title-background: rgba(30, 77, 50, 1);
+    
+    border-title-background: hsla(146, 44%, 21%, 1.00);
     height: auto;
 
 }
@@ -52,10 +57,15 @@ PartUsageBar {
 
 }
 .selected {
-    border: heavy #f9e54dff
+    border: heavy hsla(53, 94%, 64%, 1.00)
 }
+
 .ssd {
-    border: double hsla(90, 70%, 62%, 1.00);
+
+    border: solid hsla(90, 70%, 62%, 1.00);
+
+    border-title-color: hsla(100, 43%, 7%, 1.00);
+    border-title-background: hsla(96, 43%, 46%, 1.00);
 }
 
 .hidden {

@@ -1,3 +1,5 @@
+from enum import Enum, auto
+import argparse
 import math
 from textual.app import App, ComposeResult
 from textual.reactive import reactive
@@ -57,7 +59,7 @@ class InfoScreen(Screen):
         if data.is_mounted:
             self.info_tb.add_row("Free Size", data.free_size_str)
             self.info_tb.add_row("Used Size", data.used_size_str)
-            self.info_tb.add_row("Usage", f"{data.used_percent:.2f}%")
+            self.info_tb.add_row("Usage %", f"{data.used_percent:.2f}%")
             self.info_tb.add_row("Mount Point", data.mount_point)
         else:
             self.info_tb.add_row("Mount Point", "[i]Not mounted[/i]")
@@ -95,7 +97,7 @@ class PartUsageBar(Widget):
 
 
 class PartBox(Widget):
-    can_focus = True
+    # can_focus = True
     show_used = reactive(False)
 
     def __init__(self, pinfo: PartitionInfo, **kwargs):
@@ -116,7 +118,6 @@ class PartBox(Widget):
     def on_mount(self):
         self.border_title = self.pinfo.name  # + f" #{self.id}"
         self.update_info()
-
 
     def set_hidden(self, hidden: bool):
         if hidden:
@@ -167,14 +168,14 @@ class BlockDeviceBox(Widget):
 
     def on_mount(self):
         model = self.block_data.model_family or self.block_data.model
-        title_str = f"{model:<40} {self.block_data.size_str}"
+        title_str = f"{model:<40} {self.block_data.size_str:>6}"
 
         if self.block_data.type in ['NVME', 'SSD']:
             self.add_class("ssd")
 
         self.border_title = title_str
         self.border_subtitle = self.block_data.name
-        
+
         self.update_navigation_map()
         self.watch_n_cols()
 
@@ -195,12 +196,18 @@ class BlockDeviceBox(Widget):
 
         return self.nav_map[0]
 
+    def get_nav_index(self, p_idx):
+        try:
+            return self.nav_map.index(p_idx)
+        except ValueError:
+            return -1
+    
     def next_partition(self, curr_p, inc) -> int | None:
         if not self.nav_map:
             print('Error: empty nav map:', self.nav_map)
             return None
         try:
-            current = self.nav_map.index(curr_p)
+            current = self.get_nav_index(curr_p)
             next_ = self.nav_map[(current + inc) % len(self.nav_map)]
             return next_
 
@@ -208,8 +215,7 @@ class BlockDeviceBox(Widget):
             print('Error: current partition is not navigable:', curr_p)
             return self.nav_map[0]
 
-    
-    def watch_n_cols(self): 
+    def watch_n_cols(self):
         ''' Refresh block widget height and number of columns '''
         self.NUMBER_OF_ROWS = math.ceil(len(self.nav_map) / self.n_cols) if self.n_cols > 0 else 1
         self.styles.height = self.NUMBER_OF_ROWS * PBOX_HEIGHT + 2
@@ -223,7 +229,6 @@ class BlockDeviceBox(Widget):
         else:
             self.n_cols = NUMBER_OF_COLS
 
-from enum import Enum, auto
 
 class PartitionFilter(Enum):
     ALL = auto()
@@ -303,13 +308,23 @@ class DiskTuiApp(App):
         n_blocks = len(device_manager.block_devices)
         new_b_idx = (self.b_idx + dir_) % n_blocks
 
+        # current_block = self.query_one(f"#block_{self.b_idx}", BlockDeviceBox)
+        # new_index = current_block.get_nav_index(self.p_idx)
+
         target_block = self.query_one(f"#block_{new_b_idx}", BlockDeviceBox)
         new_p_idx = target_block.first_partition()
+        
+        # try:
+        #     new_p_idx = target_block.nav_map[new_index]
+        # except: 
+        #     new_p_idx = target_block.nav_map[-1]
 
         if new_p_idx is None:
             print('Next move not possible - up/down')
         else:
             self._navigate_to(new_b_idx, new_p_idx)
+            target_block.scroll_visible() # focus blockdevice widget
+
             if self.ibox:  # update info box as well
                 self.ibox.update_data(self.current_selected.pinfo)
 
@@ -347,7 +362,7 @@ class DiskTuiApp(App):
 
         target = self.current_selected
         target.add_class("selected")
-        target.scroll_visible()
+        target.scroll_visible() # focus selected
 
         # print(target.pinfo.name, target.pinfo.free_percent, target.pinfo.mount_point)
 
@@ -358,20 +373,18 @@ class DiskTuiApp(App):
                 part.set_hidden(False)
 
             elif self.partition_filter == PartitionFilter.HIDE_EXTRA:
-                condition = part.pinfo.size < (200 * 1024 * 1024) # 100MB
+                condition = part.pinfo.size < (200 * 1024 * 1024)  # 100MB
                 part.set_hidden(condition)
 
             elif self.partition_filter == PartitionFilter.HIDE_EXTRA_PLUS:
-                condition = part.pinfo.size <= (1024 * 1024 * 1024) # 1GB
+                condition = part.pinfo.size <= (1024 * 1024 * 1024)  # 1GB
                 part.set_hidden(condition)
-
-
 
     # ── actions ──────────────────────────────────────────────
 
     def action_toggle_partition_filter(self):
         modes = list(PartitionFilter)
-        next_mode = modes[( modes.index(self.partition_filter) + 1) % len(modes)]
+        next_mode = modes[(modes.index(self.partition_filter) + 1) % len(modes)]
 
         self.partition_filter = next_mode
         self.refresh_partition_visibility()
@@ -418,9 +431,9 @@ class DiskTuiApp(App):
             part_box.update_info()
             if self.ibox:
                 self.ibox.update_data(part_box.pinfo)
-            self.notify(f"Mounted {part_box.pinfo.name}")
+            self.notify(message=f"Mounted {part_box.pinfo.name}")
         else:
-            self.notify(message, title=f"Failed to mount {part_box.pinfo.name}", severity="error")
+            self.notify(message=message, title=f"Failed to mount {part_box.pinfo.name}", severity="error")
 
     # Unmount Partition
     def action_umount_partition(self):
@@ -465,7 +478,7 @@ class DiskTuiApp(App):
         self.exit()
 
 
-def main():
+def main():             
     device_manager.refresh()
     app = DiskTuiApp()
     app.run()
