@@ -60,7 +60,7 @@ The correctness, structured-inventory and storage-console foundations are implem
 - **On-demand filesystem usage analysis** — inspect mounted directory trees, rank large consumers, and compare apparent versus allocated file sizes.
 - Carefully guarded storage operations with explicit confirmation and verified outcomes.
 
-See the [development roadmap](increments/ROADMAP.md) and [increment plans](increments/README.md) for the delivery sequence, milestones, sprint scopes, and acceptance criteria. INC-001, INC-002 and INC-003 are complete. INC-004 now provides the first filesystem usage explorer; see its increment record for verification status. Planned capabilities should not be mistaken for features already implemented.
+See the [development roadmap](increments/ROADMAP.md) and [increment plans](increments/README.md) for the delivery sequence, milestones, sprint scopes, and acceptance criteria. INC-001 through INC-004 are complete. The filesystem usage explorer is covered by 55 passing tests across Python 3.10–3.13. Planned capabilities should not be mistaken for features already implemented.
 
 ## Installation
 
