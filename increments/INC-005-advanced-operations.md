@@ -1,6 +1,6 @@
 # INC-005 — Advanced and safe storage operations
 
-**Status:** Active — Sprint 1 / operation contracts and safety review  
+**Status:** Active — implementation delivered; CI verification pending  
 **Depends on:** INC-001 / M0 and INC-002 / M1  
 **Target milestone:** M4 — Controlled storage management
 
@@ -8,63 +8,73 @@
 
 Add useful operational actions only after inventory and state modelling are trustworthy. Every mutating action must be explicit, preconditioned, confirmed where consequential, and verified against observed system state.
 
-## Scope
+## Implemented operation contracts
 
-Potential operations, subject to per-operation design and safety review:
+| Operation | Target / preconditions | Privilege and side effects | Verification |
+|---|---|---|---|
+| Mount | Selected filesystem-bearing partition; supported filesystem; not already mounted | Narrowly scoped sudo mkdir/mount; creates mount directory and mount instance | Refresh and confirm proposed target appears in observed mount table |
+| Unmount | Selected mounted partition; exact observed mount targets enumerated | Narrowly scoped sudo umount; no force flag; busy targets fail visibly | Refresh and confirm all observed targets are gone |
+| Power off removable disk | Selected physical disk identified as removable or USB; no mounted target on disk or descendants | udisksctl power-off; polkit may prompt; device disconnects | Refresh inventory and confirm device identity/path disappeared |
+| Copy identifiers | Selected inventory node | Terminal clipboard integration; no storage mutation | Clipboard receives device path and available UUID/PARTUUID/signature identifiers |
+| Open mount point | Selected node has an existing mount target | xdg-open with argument vector, no shell; launches configured file handler | Target existence checked before launch; launch failure reported |
+| Kernel diagnostics | Explicit user request | Read-only journalctl -k with dmesg fallback; no automatic sudo | Bounded output and explicit source/unavailable status |
+| Device health | Selected physical disk; explicit H request | Existing opt-in SMART/NVMe query in background | Existing health model reports observed status/metrics; unknown is not healthy |
 
-- Mount/unmount with mount-target awareness and verified outcomes.
-- Open or copy a mount point, UUID, PARTUUID, device path, or filesystem identifier.
-- Rescan a device and refresh inventory.
-- Safe eject where transport and platform support it.
-- Display relevant kernel/device messages for diagnosis.
-- Launch supported read-only SMART/NVMe diagnostics with clear duration and device impact.
-- Present filesystem-specific maintenance guidance; repair tools require a separately designed, explicitly confirmed workflow.
-- Surface unused partitions, capacity warnings, duplicate mount points, and risky configurations as findings, not automatic actions.
+## Delivery record
 
-## Safety requirements
+### Sprint 1 — Operation framework and threat model — Complete
+- Defined target, precondition, privilege, side-effect and verification contracts for every implemented operation.
+- Added a reusable confirmation screen with explicit confirm/cancel paths.
+- Mount, unmount and power-off remain unavailable until the exact target and consequence are displayed and confirmed.
+- No operation uses a shell command string; commands are argument vectors.
+- The application itself is not elevated. Existing mount operations use narrow sudo command invocations; removable power-off delegates authorisation to udisks2/polkit.
 
-- Read-only inspection remains the default.
-- No automatic formatting, wiping, repartitioning, repair, filesystem conversion, encryption change, or RAID/LVM mutation.
-- Each operation defines supported device/filesystem types, preconditions, privileges, side effects, cancellation, and verification.
-- Confirmation identifies the exact target and consequence; destructive actions require stronger confirmation than reversible actions.
-- Never infer success from process exit alone where system state can be re-queried.
-- Errors preserve last observed state and explain what to inspect next.
-- Privileged commands are narrowly scoped; do not run the whole application as root.
+### Sprint 2 — Low-risk convenience operations — Implemented
+- Copy selected device path and available filesystem UUID, PARTUUID and signature UUID to the terminal clipboard.
+- Open the selected mount target with xdg-open after checking that it is an accessible directory.
+- Display the most recent 80 kernel journal lines; fall back to warning/error-level dmesg when the journal is unavailable.
+- Diagnostic collection is user-triggered, bounded by subprocess timeouts, and never automatically requests elevated privileges.
 
-## Sprints
+### Sprint 3 — Mount/eject and diagnostics — Implemented
+- Mount confirmation identifies device path, filesystem type and proposed mount target.
+- Unmount confirmation enumerates all observed mount targets and warns that applications may receive I/O errors. Unmount is not forced.
+- Existing mount/unmount operations continue to run in background workers and reconcile observed state.
+- Safe power-off is restricted to physical disks marked removable or transported over USB.
+- Power-off refuses any mounted filesystem on the disk or its descendants, invokes udisksctl power-off, refreshes inventory, and only reports success when the device disappears.
+- Existing SMART/NVMe telemetry remains explicit and asynchronous; no health query is triggered automatically.
 
-### Sprint 1 — Operation framework and threat model
-**Deliverables**
-- [x] Operation contract and target/risk model defined for convenience actions, mount lifecycle, kernel diagnostics and removable-device power-off.
-- [ ] Confirmation patterns and verification are being implemented; maintenance integrations remain behind a separate approval gate.
+### Sprint 4 — Maintenance integrations — Deferred behind separate approval
+- No filesystem repair, formatting, wiping, partitioning, RAID/LVM mutation, encryption changes or automatic cleanup is enabled.
+- These operations require a separately approved design, filesystem-specific preconditions, stronger target confirmation, and independent destructive-operation tests.
 
-**Acceptance criteria**
-- Every proposed action has documented target, risk, privilege, and verification semantics.
-- Unsupported operations are unavailable rather than guessed.
+## Safety properties and limitations
 
-### Sprint 2 — Low-risk convenience operations
-**Deliverables**
-- [ ] Copy identifiers, open mount point, refresh/rescan, diagnostic context.
+- All actions are explicit; no mount, unmount, eject, diagnostic or health operation is triggered during inventory discovery.
+- Mount and unmount commands are narrowly scoped; the application is not run as root.
+- Unmount is not forced. Busy filesystems remain mounted and the observed state is reported.
+- Eject is unavailable when removability/USB transport is not positively identified or any descendant remains mounted.
+- Eject success requires the selected device to disappear from the refreshed inventory; a zero exit code alone is insufficient.
+- Clipboard support depends on terminal/host clipboard integration. A terminal without clipboard support may not expose copied text to the desktop.
+- xdg-open requires a desktop file handler; it is naturally unavailable in some headless SSH sessions.
+- Kernel logs may be restricted by system policy. The UI reports unavailable diagnostics rather than attempting privilege escalation.
+- No automatic maintenance or destructive operation is implemented.
 
-**Acceptance criteria**
-- Convenience actions are non-destructive, keyboard accessible, and fail visibly when unsupported.
+## Acceptance criteria
 
-### Sprint 3 — Mount/eject and diagnostics
-**Deliverables**
-- [ ] Polished mount lifecycle, supported safe eject, read-only health tests and progress reporting.
-
-**Acceptance criteria**
-- Operations are target-aware, explicitly invoked, cancellable where possible, and verified from system state.
-
-### Sprint 4 — Maintenance integrations (separate approval gate)
-**Deliverables**
-- [ ] Design and, only after explicit approval, carefully gated filesystem-maintenance integrations.
-
-**Acceptance criteria**
-- No maintenance operation is enabled without filesystem-specific preconditions, data-loss warnings where relevant, exact-target confirmation, and tested failure handling.
+- [x] Each implemented action has documented target, risk, privilege and verification semantics.
+- [x] Unsupported operations are unavailable rather than guessed.
+- [x] Mount/unmount require explicit confirmation naming the exact target(s).
+- [x] Mount/unmount success is reconciled against observed system state.
+- [x] Copy/open/diagnostics are non-destructive and keyboard accessible.
+- [x] Diagnostic commands are bounded and do not request sudo.
+- [x] Safe eject requires removable/USB identity, no mounted descendants, explicit confirmation and post-action inventory verification.
+- [x] Slow operations execute outside the UI thread.
+- [ ] Python 3.10–3.13 CI matrix passes on the final documented commit.
 
 ## Explicitly out of scope
 
 - Automatic repair or cleanup.
 - Unattended destructive operations.
+- Formatting, wiping, repartitioning or filesystem conversion.
+- Encryption, RAID or LVM mutation.
 - Replacing specialist administration tools for every storage stack.
