@@ -86,12 +86,12 @@ Replace the narrow disk/partition view with a faithful, layered inventory of Lin
 
 - `request_health(node_id)` returns a Future so callers can request health outside the UI thread. It is never invoked by ordinary inventory refresh.
 - NVMe health is collected with `nvme smart-log` when available; otherwise `smartctl` JSON is used where supported. ATA SMART and NVMe metrics retain distinct semantics, source, units, and descriptions.
-- Missing tools, inaccessible devices, or absent health data are represented as unavailable/unknown, never healthy. SMART non-zero warning exit codes are not silently labelled healthy.
+- Missing tools, inaccessible devices, or absent health data are represented as unavailable/unknown, never healthy. Partial NVMe telemetry without its critical-warning field remains unknown; SMART non-zero warning exit codes are not silently labelled healthy.
 - The existing TUI detail screen exposes storage-layer identity and relationships. Manual inventory refresh now runs in a Textual thread worker and restores selection after completion. Mount/unmount results remain unverified if a subsequent inventory refresh fails; the prior observed state is preserved.
 
 ### Verification
 
-- Regression suite: **43 tests passed**, including Linux read-only inventory discovery, empty-inventory TUI behaviour, and background refresh execution.
+- Regression suite: **44 tests passed**, including Linux read-only inventory discovery, empty-inventory TUI behaviour, and background refresh execution.
 - GitHub Actions: [run 51921077648](https://github.com/zharia/disk_view/actions/runs/51921077648) passed on Python 3.10, 3.11, 3.12, and 3.13; dependency installation, compileall, and full unittest suite.
 - No mount, unmount, format, repair, or other storage mutation was performed by tests.
 
