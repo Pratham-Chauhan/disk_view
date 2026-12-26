@@ -29,7 +29,7 @@ INC-003 is complete and M2 has passed. The Textual interface now provides a resp
 INC-004 is complete and M3 has passed. The on-demand TUI scanner reports apparent and allocated sizes, respects nested mount boundaries, avoids symlink traversal, de-duplicates hard links, and supports live progress, cancellation and bounded scans. The Python 3.10–3.13 CI matrix passed all 55 tests.
 
 ### M4 — Controlled storage management
-Delivered by INC-005. Supported operations have explicit preconditions, confirmation, result verification, and failure reporting.
+INC-005 implementation now provides confirmed mount/unmount, verified removable-device power-off, identifier clipboard support, file-manager handoff and read-only kernel diagnostics. Filesystem maintenance remains deferred behind a separate approval gate. CI verification is pending.
 
 ## Cross-cutting quality gates
 
