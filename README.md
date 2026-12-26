@@ -136,7 +136,7 @@ disk-view
 | `M` | Unmount the selected filesystem-bearing node |
 | `r` | Refresh the storage inventory |
 | `p` | Expand or collapse all top-level branches |
-| `i` | Return focus to the topology explorer |
+| `i` | Focus the selected-node details panel |
 | `q` | Quit |
 
 The exact set of visible partitions depends on the devices and filesystems detected by the host system.
