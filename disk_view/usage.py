@@ -7,6 +7,7 @@ Nested mount points are boundaries, including bind mounts on the same st_dev.
 from __future__ import annotations
 
 import os
+import stat
 import threading
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -62,6 +63,18 @@ def _mount_points():
     return points
 
 
+def _fd_mount_id(fd: int) -> Optional[int]:
+    """Return the Linux mount ID for an open descriptor when procfs exposes it."""
+    try:
+        with open(f"/proc/self/fdinfo/{fd}", encoding="ascii") as stream:
+            for line in stream:
+                if line.startswith("mnt_id:"):
+                    return int(line.split(":", 1)[1].strip())
+    except (OSError, ValueError):
+        return None
+    return None
+
+
 def scan_directory(
     root_path: str | os.PathLike,
     *,
@@ -70,25 +83,42 @@ def scan_directory(
     max_entries: int = 2_000_000,
     progress_callback: Optional[Callable[[int, int], None]] = None,
 ) -> UsageScanResult:
-    """Scan one mounted filesystem without following symlinks or crossing mounts.
+    """Scan a filesystem using descriptor-relative, no-follow directory traversal.
 
-    The selected root is canonicalised once. The scan is read-only. Permission
-    and race errors are retained as issues and do not abort sibling traversal.
-    Hard-linked regular files are counted once per scan (at their first
-    encountered path), avoiding inflated totals.
+    The root is resolved once, then opened without following a final symlink.
+    Every descendant is statted relative to its already-open parent descriptor;
+    directories are opened with O_NOFOLLOW and checked again with fstat before
+    descent. This prevents a concurrent rename/symlink substitution from
+    redirecting traversal outside the selected tree.
+
+    Mount IDs (when available), explicit mount targets, and st_dev all act as
+    traversal boundaries. Permission and race errors are retained per path.
     """
     cancel_event = cancel_event or threading.Event()
     root = os.path.abspath(os.fspath(root_path))
     root_real = os.path.realpath(root)
-    root_stat = os.stat(root_real, follow_symlinks=False)
-    if not os.path.isdir(root_real):
+    root_flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_CLOEXEC", 0)
+    root_flags |= getattr(os, "O_NOFOLLOW", 0)
+    root_fd = os.open(root_real, root_flags)
+    root_stat = os.fstat(root_fd)
+    if not stat.S_ISDIR(root_stat.st_mode):
+        os.close(root_fd)
         raise NotADirectoryError(root_real)
+
     root_dev = root_stat.st_dev
-    all_mounts = {os.path.abspath(p) for p in (mount_points if mount_points is not None else _mount_points())}
-    boundaries = {
-        p for p in all_mounts
-        if p != root_real and os.path.commonpath((root_real, p)) == root_real
+    root_mount_id = _fd_mount_id(root_fd)
+    all_mounts = {
+        os.path.abspath(os.path.normpath(os.fspath(point)))
+        for point in (mount_points if mount_points is not None else _mount_points())
     }
+    boundaries = set()
+    for point in all_mounts:
+        try:
+            if point != root_real and os.path.commonpath((root_real, point)) == root_real:
+                boundaries.add(point)
+        except ValueError:
+            continue
+
     skipped = []
     issues = []
     seen_files = set()
@@ -97,22 +127,36 @@ def scan_directory(
     entries_seen = 0
     truncated = False
     cancelled = False
+    stat_module = stat
 
-    def walk(path: str, name: str) -> UsageEntry:
+    def is_mount_boundary(path: str, child_stat, child_mount_id: Optional[int]) -> bool:
+        if path in boundaries or child_stat.st_dev != root_dev:
+            return True
+        return (
+            root_mount_id is not None
+            and child_mount_id is not None
+            and child_mount_id != root_mount_id
+        )
+
+    def walk(directory_fd: int, path: str, name: str) -> UsageEntry:
         nonlocal scanned_files, scanned_dirs, entries_seen, truncated, cancelled
+        directory = UsageEntry(name=name, path=path, is_directory=True)
         if cancel_event.is_set():
             cancelled = True
-            return UsageEntry(name=name, path=path, is_directory=True)
-        directory = UsageEntry(name=name, path=path, is_directory=True)
+            return directory
         scanned_dirs += 1
+
+        duplicate_fd = os.dup(directory_fd)
         try:
-            with os.scandir(path) as iterator:
-                children = sorted(iterator, key=lambda item: item.name.casefold())
+            with os.scandir(duplicate_fd) as iterator:
+                names = sorted((entry.name for entry in iterator), key=str.casefold)
         except OSError as error:
             issues.append(ScanIssue(path, str(error)))
             return directory
+        finally:
+            os.close(duplicate_fd)
 
-        for item in children:
+        for child_name in names:
             if cancel_event.is_set():
                 cancelled = True
                 break
@@ -123,37 +167,59 @@ def scan_directory(
                 progress_callback(scanned_files, scanned_dirs)
             if entries_seen > max_entries:
                 truncated = True
-                return directory
-            child_path = os.path.join(path, item.name)
+                break
+
+            child_path = os.path.join(path, child_name)
             try:
-                info = item.stat(follow_symlinks=False)
+                info = os.stat(child_name, dir_fd=directory_fd, follow_symlinks=False)
             except OSError as error:
                 issues.append(ScanIssue(child_path, str(error)))
                 continue
 
-            if item.is_symlink():
-                # Symlink metadata is deliberately not treated as target usage.
+            if stat_module.S_ISLNK(info.st_mode):
                 continue
 
-            if item.is_dir(follow_symlinks=False):
-                real_child = os.path.abspath(child_path)
-                if real_child in boundaries:
-                    skipped.append(real_child)
+            if stat_module.S_ISDIR(info.st_mode):
+                if child_path in boundaries or info.st_dev != root_dev:
+                    skipped.append(child_path)
                     continue
-                if info.st_dev != root_dev:
-                    skipped.append(real_child)
-                    continue
+                flags = (
+                    os.O_RDONLY
+                    | getattr(os, "O_DIRECTORY", 0)
+                    | getattr(os, "O_CLOEXEC", 0)
+                    | getattr(os, "O_NOFOLLOW", 0)
+                )
+                child_fd = None
                 try:
-                    child = walk(real_child, item.name)
-                except RecursionError:
-                    issues.append(ScanIssue(real_child, "Directory nesting exceeds safe recursion depth"))
+                    child_fd = os.open(child_name, flags, dir_fd=directory_fd)
+                    opened = os.fstat(child_fd)
+                    if (
+                        not stat_module.S_ISDIR(opened.st_mode)
+                        or opened.st_dev != info.st_dev
+                        or opened.st_ino != info.st_ino
+                    ):
+                        issues.append(ScanIssue(child_path, "Directory changed during scan; descent skipped"))
+                        continue
+                    if is_mount_boundary(child_path, opened, _fd_mount_id(child_fd)):
+                        skipped.append(child_path)
+                        continue
+                    try:
+                        child = walk(child_fd, child_path, child_name)
+                    except RecursionError:
+                        issues.append(ScanIssue(child_path, "Directory nesting exceeds safe recursion depth"))
+                        continue
+                except OSError as error:
+                    issues.append(ScanIssue(child_path, str(error)))
                     continue
+                finally:
+                    if child_fd is not None:
+                        os.close(child_fd)
                 directory.children.append(child)
                 directory.apparent_bytes += child.apparent_bytes
                 directory.allocated_bytes += child.allocated_bytes
                 directory.file_count += child.file_count
                 directory.directory_count += child.directory_count + 1
-            elif item.is_file(follow_symlinks=False):
+            elif stat_module.S_ISREG(info.st_mode):
                 inode = (info.st_dev, info.st_ino)
                 if inode in seen_files:
                     continue
@@ -161,15 +227,15 @@ def scan_directory(
                 scanned_files += 1
                 apparent = max(0, int(info.st_size))
                 allocated = max(0, int(getattr(info, "st_blocks", 0)) * 512)
-                file_entry = UsageEntry(
-                    name=item.name, path=child_path, is_directory=False,
+                directory.children.append(UsageEntry(
+                    name=child_name, path=child_path, is_directory=False,
                     apparent_bytes=apparent, allocated_bytes=allocated,
                     file_count=1,
-                )
-                directory.children.append(file_entry)
+                ))
                 directory.apparent_bytes += apparent
                 directory.allocated_bytes += allocated
                 directory.file_count += 1
+
         directory.children.sort(
             key=lambda child: (
                 -child.allocated_bytes, -child.apparent_bytes, child.name.casefold()
@@ -177,7 +243,10 @@ def scan_directory(
         )
         return directory
 
-    result_root = walk(root_real, os.path.basename(root_real) or root_real)
+    try:
+        result_root = walk(root_fd, root_real, os.path.basename(root_real) or root_real)
+    finally:
+        os.close(root_fd)
     if progress_callback is not None:
         progress_callback(scanned_files, scanned_dirs)
     return UsageScanResult(
