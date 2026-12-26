@@ -43,7 +43,7 @@ Better visibility is a modest but meaningful contribution to better computing: i
 
 - **Structured storage inventory** — discover block-device topology with `lsblk`, retain layered nodes and unfamiliar device/filesystem types, and expose parent/backing relationships.
 - **Filesystem and mount inventory** — reconcile filesystem identity with `blkid` and actual mount instances with `findmnt`.
-- **Storage overview** — see top-level devices, storage-layer count, mount instances, aggregate top-level capacity, and known health warnings.
+- **Storage overview** — see top-level devices, storage-layer count, mount instances, largest top-level node capacity, and known health warnings.
 - **Hierarchical topology explorer** — navigate disks, partitions, mapper layers and other block nodes while retaining parent/child context.
 - **Filesystem capacity indicators** — see filesystem size, used capacity, available-to-user capacity and utilisation where the host exposes those measurements.
 - **Keyboard-first navigation** — move through the topology using Vim-style keys or the arrow keys.
