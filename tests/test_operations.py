@@ -52,8 +52,11 @@ class SafeEjectTests(unittest.TestCase):
             calls.append(args)
             return subprocess.CompletedProcess(args, 0, "Powered off", "")
         manager = self.make_manager([disk], runner=runner)
+        refresh_count = {"value": 0}
         def refresh():
-            manager._storage_nodes = {}
+            refresh_count["value"] += 1
+            if refresh_count["value"] == 2:
+                manager._storage_nodes = {}
             return True
         manager.refresh = refresh
         ok, message = manager.eject_device(disk.id)
