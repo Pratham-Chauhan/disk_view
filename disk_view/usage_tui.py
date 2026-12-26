@@ -56,7 +56,7 @@ class UsageScreen(Screen):
         self._scan_worker = self.run_worker(self._scan, thread=True, exclusive=True)
 
     def _scan(self):
-        return scan_directory(self.mount_path, cancel_event=self._cancel_event)
+        return scan_directory(self.mount_path, cancel_event=self._cancel_event, max_entries=50000)
 
     def on_unmount(self):
         self._cancel_event.set()
