@@ -519,7 +519,22 @@ class DiskTuiApp(App):
     def action_refresh(self):
         selected = self.query_one_optional(f"#p_{self.b_idx}_{self.p_idx}", PartBox)
         selected_path = selected.pinfo.path if selected else None
-        if not device_manager.refresh():
+        self.notify("Refreshing storage inventory...")
+        self.run_worker(
+            lambda: self._refresh_inventory_worker(selected_path),
+            name="inventory-refresh", group="inventory", exclusive=True,
+            thread=True, exit_on_error=False,
+        )
+
+    def _refresh_inventory_worker(self, selected_path):
+        from textual.worker import get_current_worker
+        worker = get_current_worker()
+        success = device_manager.refresh()
+        if not worker.is_cancelled:
+            self.call_from_thread(self._complete_inventory_refresh, success, selected_path)
+
+    def _complete_inventory_refresh(self, success, selected_path):
+        if not success:
             self.notify(
                 f"Inventory refresh failed; retaining the last known snapshot: {device_manager.last_error}",
                 title="Refresh failed", severity="error",
