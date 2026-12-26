@@ -336,8 +336,10 @@ class DeviceManager:
     def _reconcile_mounts(self, nodes, mounts):
         by_path, by_uuid, by_name = {}, {}, {}
         for node in nodes.values():
-            if node.path: by_path[node.path] = node
-            if node.filesystem_uuid: by_uuid[node.filesystem_uuid] = node
+            if node.path:
+                by_path[node.path] = node
+            if node.filesystem_uuid:
+                by_uuid[node.filesystem_uuid] = node
             by_name[node.name] = node
             by_name[node.kernel_name] = node
         for mount in mounts:
@@ -479,7 +481,9 @@ class DeviceManager:
                 changed = False
                 for candidate in nodes.values():
                     if candidate.id not in seen and candidate.parent_id in seen:
-                        seen.add(candidate.id); result.append(candidate); changed = True
+                        seen.add(candidate.id)
+                        result.append(candidate)
+                        changed = True
             return result
 
         for root in roots:
