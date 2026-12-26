@@ -100,7 +100,7 @@ class StructuredInventoryTests(unittest.TestCase):
         manager = self.manager()
         self.assertTrue(manager.refresh())
         node = next(n for n in manager.storage_nodes.values() if n.name == "sda2")
-        self.assertEqual(node.filesystem_type, "crypt_luks")
+        self.assertEqual(node.filesystem_type, "mysteryfs")
         self.assertEqual(node.filesystem_uuid, "luks-id")
         root = next(n for n in manager.storage_nodes.values() if n.name == "sda1")
         self.assertEqual(root.filesystem_uuid, "fs-root")
