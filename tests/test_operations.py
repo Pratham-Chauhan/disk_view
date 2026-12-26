@@ -89,6 +89,16 @@ class SafeEjectTests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("/srv/secure", message)
 
+    def test_eject_fails_closed_when_findmnt_is_unavailable(self):
+        disk = StorageNode(id="disk:1", name="sdb", path="/dev/sdb", node_type="disk",
+                           removable=True, transport="usb")
+        manager = self.make_manager([disk],
+                                    runner=lambda *a, **k: self.fail("must not execute"))
+        manager._capabilities["findmnt"] = False
+        ok, message = manager.eject_device(disk.id)
+        self.assertFalse(ok)
+        self.assertIn("findmnt inventory is unavailable", message)
+
     def test_eject_fails_closed_when_fresh_inventory_cannot_be_read(self):
         disk = StorageNode(id="disk:1", name="sdb", path="/dev/sdb", node_type="disk",
                            removable=True, transport="usb")
@@ -189,6 +199,13 @@ class MountTargetSafetyTests(unittest.TestCase):
         ok, message = self.manager.mount_partition(self.part)
         self.assertFalse(ok)  # no refreshed mount is reported by the fixture
         self.assertEqual(self.calls[0], ["sudo", "mkdir", "--", str(Path(self.temp.name) / "safe-id")])
+
+    def test_mount_fails_closed_when_findmnt_is_unavailable(self):
+        self.manager._capabilities["findmnt"] = False
+        ok, message = self.manager.mount_partition(self.part)
+        self.assertFalse(ok)
+        self.assertIn("findmnt inventory is unavailable", message)
+        self.assertEqual(self.calls, [])
 
 
 class ConvenienceOperationTests(unittest.TestCase):
