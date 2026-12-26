@@ -161,6 +161,15 @@ class DeviceManager:
                     payload = json.loads(result.stdout or "{}")
                     if not isinstance(payload, dict) or not isinstance(payload.get("blockdevices"), list):
                         raise ValueError("lsblk JSON has no blockdevices array")
+                    def validate_blockdevices(entries):
+                        for entry in entries:
+                            if not isinstance(entry, dict):
+                                raise ValueError("lsblk blockdevice entry is not an object")
+                            children = entry.get("children") or []
+                            if not isinstance(children, list):
+                                raise ValueError("lsblk children field is not an array")
+                            validate_blockdevices(children)
+                    validate_blockdevices(payload["blockdevices"])
                     self._set_capability("lsblk", True)
                     return payload
                 errors.append((result.stderr or result.stdout or "lsblk failed").strip())
