@@ -72,6 +72,7 @@ See the [development roadmap](increments/ROADMAP.md) and [increment plans](incre
 
 - Linux
 - Python 3.10 or later
+- `findmnt` from util-linux for mount-target discovery
 - The Python dependencies declared in `pyproject.toml`
 
 The application currently uses:
