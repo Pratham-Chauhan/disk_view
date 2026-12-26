@@ -209,16 +209,25 @@ class DiskTuiApp(App):
                     pass
                 ancestor = nodes[ancestor].parent_id
             try:
-                tree_node = tree.get_node_by_id(self._tree_node_ids[target])
-                tree.move_cursor(tree_node)
                 self.selected_node_id = target
                 self._show_node_details(target)
+                self.call_after_refresh(self._focus_tree_node, target)
             except (AttributeError, KeyError, ValueError):
                 self.selected_node_id = None
                 self._show_empty_details()
         else:
             self.selected_node_id = None
             self._show_empty_details()
+
+    def _focus_tree_node(self, identity):
+        if identity != self.selected_node_id:
+            return
+        try:
+            tree = self.query_one("#topology", Tree)
+            tree_node = tree.get_node_by_id(self._tree_node_ids[identity])
+            tree.move_cursor(tree_node)
+        except (AttributeError, KeyError, ValueError):
+            return
 
     @property
     def _tree_node_ids(self):
