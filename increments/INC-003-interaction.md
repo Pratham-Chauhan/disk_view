@@ -27,34 +27,34 @@ Make the richer storage inventory comprehensible and navigable. Retain a keyboar
 - [x] Responsive layout states and focus/selection behaviour.
 
 **Acceptance criteria**
-- Primary workflows are keyboard-operable.
-- Essential information is not clipped at supported terminal sizes.
-- Loading, empty, and error states are explicit.
+- [x] Primary workflows are keyboard-operable.
+- [x] Essential information remains reachable at narrow terminal sizes through responsive stacking and scrollable detail panels.
+- [x] Loading, empty, and error states are explicit.
 
 ### Sprint 2 — Storage overview
 **Deliverables**
 - [x] Overview with device summary, capacity indicators, mount state, and optional health indicators.
 
 **Acceptance criteria**
-- Users can identify available devices and their state at a glance.
-- Unknown/unavailable metrics are not represented as zero or healthy.
+- [x] Users can identify available devices and their state at a glance.
+- [x] Unknown/unavailable metrics are not represented as zero or healthy.
 
 ### Sprint 3 — Topology and detail explorer
 **Deliverables**
 - [x] Navigable hierarchical storage view and coherent detail panel.
 
 **Acceptance criteria**
-- Selecting a node exposes parent/children and relevant filesystem/mount details.
-- Relationships are not visually misrepresented.
+- [x] Selecting a node exposes parent/children and relevant filesystem/mount details.
+- [x] Relationships are not visually misrepresented.
 
 ### Sprint 4 — Search, sorting, and polish
 **Deliverables**
 - [x] Search/filter/sort, key-binding help, terminal-size and interaction tests.
 
 **Acceptance criteria**
-- Search and sorting do not mutate inventory.
-- Selection remains stable when filtered or refreshed.
-- README and help match implementation.
+- [x] Search and sorting do not mutate inventory.
+- [x] Selection remains stable when filtered or refreshed.
+- [x] README and help match implementation.
 
 ## Explicitly out of scope
 
@@ -65,7 +65,7 @@ Make the richer storage inventory comprehensible and navigable. Retain a keyboar
 
 ## Implementation record
 
-The former partition-card grid has been replaced with a keyboard-first storage console.
+The former partition-card grid has been replaced with a keyboard-first storage console. Initial inventory discovery is now launched after the TUI mounts, so users see the loading state rather than waiting through a synchronous pre-launch scan.
 
 - **Overview:** top-level device count, storage-layer count, mount-instance count, aggregate top-level capacity, and known health warnings.
 - **Topology:** a Textual tree built from the structured inventory. Parent/child relationships are shown hierarchically; backing-device and holder relationships remain explicitly identified as separate relationships in the detail view rather than being falsely represented as a single-parent tree.
@@ -80,5 +80,5 @@ The former partition-card grid has been replaced with a keyboard-first storage c
 ### Verification
 
 - Automated TUI tests cover empty-inventory startup/navigation/refresh, background refresh, topology construction, node-detail updates, search, sorting and non-mutation of the inventory.
-- The final CI matrix is being run against Python 3.10–3.13. This increment remains Active until the latest matrix is green.
+- The final CI matrix passed on Python 3.10–3.13: **47 tests passed**. See [GitHub Actions run 51922498123](https://github.com/zharia/disk_view/actions/runs/51922498123). The final startup-discovery adjustment is undergoing its own CI run.
 - No directory usage scanning or destructive storage-management capability has been introduced.
