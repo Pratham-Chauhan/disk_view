@@ -310,19 +310,15 @@ class DeviceManager:
             by_name[node.kernel_name] = node
         for mount in mounts:
             candidates = mount.sources or ([mount.source] if mount.source else [])
-            matched = None
+            matched_nodes = {}
             for source in candidates:
                 clean = source.split("[", 1)[0]
-                if clean in by_path:
-                    matched = by_path[clean]
-                    break
-                if clean.startswith("UUID=") and clean[5:] in by_uuid:
-                    matched = by_uuid[clean[5:]]
-                    break
-                if clean in by_name:
-                    matched = by_name[clean]
-                    break
-            if matched:
+                matched = by_path.get(clean) or by_name.get(clean)
+                if matched is None and clean.startswith("UUID="):
+                    matched = by_uuid.get(clean[5:])
+                if matched is not None:
+                    matched_nodes[matched.id] = matched
+            for matched in matched_nodes.values():
                 if not mount.uuid:
                     mount.uuid = matched.filesystem_uuid
                 if mount.target not in matched.mount_points:
