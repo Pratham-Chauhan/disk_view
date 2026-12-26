@@ -28,6 +28,24 @@ class FilesystemInfo(BaseModel):
     mount_targets: list[str] = Field(default_factory=list)
 
 
+class HealthMetric(BaseModel):
+    name: str
+    value: str | int | float | bool
+    unit: str = ""
+    meaning: str = ""
+    source: str = ""
+
+
+class DeviceHealth(BaseModel):
+    device_id: str
+    path: str
+    device_class: str
+    source: str = "none"
+    status: str = "unavailable"
+    metrics: list[HealthMetric] = Field(default_factory=list)
+    error: str = ""
+
+
 class StorageNode(BaseModel):
     """A block-layer node. Edges are explicit and IDs are stable within a host scan."""
     model_config = ConfigDict(extra="ignore")
@@ -112,6 +130,7 @@ class PartitionInfo(BaseModel):
     filesystem_version: str = ""
     vendor: str = ""
     model: str = ""
+    serial: str = ""
     transport: str = ""
     major_minor: str = ""
 
