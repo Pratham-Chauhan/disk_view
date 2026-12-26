@@ -100,6 +100,24 @@ class SafeEjectTests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("lsblk unavailable", message)
 
+    def test_eject_refuses_incomplete_sysfs_relationships(self):
+        disk = StorageNode(id="disk:1", name="sdb", path="/dev/sdb", node_type="disk",
+                           removable=True, transport="usb", topology_complete=False)
+        manager = self.make_manager([disk],
+                                    runner=lambda *a, **k: self.fail("must not execute"))
+        ok, message = manager.eject_device(disk.id)
+        self.assertFalse(ok)
+        self.assertIn("complete storage relationship graph", message)
+
+    def test_eject_refuses_unresolved_holder_edge(self):
+        disk = StorageNode(id="disk:1", name="sdb", path="/dev/sdb", node_type="disk",
+                           removable=True, transport="usb", holders=["missing:holder"])
+        manager = self.make_manager([disk],
+                                    runner=lambda *a, **k: self.fail("must not execute"))
+        ok, message = manager.eject_device(disk.id)
+        self.assertFalse(ok)
+        self.assertIn("missing:holder", message)
+
     def test_eject_refuses_selected_disk_that_changed_during_refresh(self):
         disk = StorageNode(id="disk:1", name="sdb", path="/dev/sdb", node_type="disk",
                            removable=True, transport="usb")
