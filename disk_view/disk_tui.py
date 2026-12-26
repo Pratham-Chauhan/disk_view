@@ -147,6 +147,7 @@ class PartBox(Widget):
                 f"{self.pinfo.size_str} ({self.pinfo.type.upper()})"
             )
 
+        self.usage_bar.display = self.pinfo.free_percent is not None
         self.usage_bar.free_percent = self.pinfo.free_percent or 0.0
 
     def watch_show_used(self, show_used: bool):
@@ -441,8 +442,8 @@ class DiskTuiApp(App):
     def action_mount_partition(self):
         """Attempts to mount the currently selected partition."""
         part_box = self.query_one_optional(f"#p_{self.b_idx}_{self.p_idx}", PartBox)
-        if part_box is None:
-            self.notify("No partition is selected.", severity="warning")
+        if part_box is None or not part_box.is_navigable():
+            self.notify("No visible partition is selected.", severity="warning")
             return
 
         success, message = device_manager.mount_partition(part_box.pinfo)
@@ -475,7 +476,7 @@ class DiskTuiApp(App):
     def action_show_info(self):
         """Opens the detailed information modal for the selected partition."""
         part_box = self.query_one_optional(f"#p_{self.b_idx}_{self.p_idx}", PartBox)
-        if part_box is not None:
+        if part_box is not None and part_box.is_navigable():
             self.ibox = InfoScreen()
             self.ibox.update_data(part_box.pinfo)
             self.push_screen(self.ibox)
