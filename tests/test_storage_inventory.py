@@ -177,6 +177,12 @@ class StructuredInventoryTests(unittest.TestCase):
         loop = next(n for n in manager.storage_nodes.values() if n.name == "loop0")
         self.assertEqual(loop.node_type, "loop")
 
+    def test_malformed_successful_findmnt_is_not_treated_as_empty_mount_table(self):
+        manager = self.manager(findmnt={}, blkid="")
+        self.assertTrue(manager.refresh())
+        self.assertFalse(manager.capabilities["findmnt"])
+        self.assertTrue(any("findmnt" in warning for warning in manager.warnings))
+
     def test_missing_optional_blkid_and_findmnt_do_not_discard_block_inventory(self):
         lsblk = fixture_lsblk()
         def runner(args, **kwargs):
