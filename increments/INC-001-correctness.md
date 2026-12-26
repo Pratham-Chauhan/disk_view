@@ -86,7 +86,7 @@ Make the existing application trustworthy before adding capabilities. Correct si
 ### Sprint 3 — Make mount state authoritative
 
 **Deliverables**
-- [x] Use findmnt-derived mount targets and unmount by target, including multiple targets.
+- [x] Use findmnt-derived mount targets and unmount by target, including nested/multiple targets in deepest-first order.
 - [x] Re-query partition state after successful and failed mount/unmount attempts.
 - [x] Preserve observed mounts and report remaining targets or command errors.
 - [x] Centralise privileged command execution with bounded timeouts and common error reporting.
@@ -136,13 +136,13 @@ Make the existing application trustworthy before adding capabilities. Correct si
 
 ### Regression coverage
 
-The new `tests/test_correctness.py` covers filesystem-versus-partition accounting, reserved space, zero and unknown values, block-unit conversion, multiple mount targets, missing `findmnt`, escaped mount-path decoding, verified mount success, unobserved mount success, permission errors, timeout/missing-command handling, multi-target unmount, busy-target failure, unsupported swap mounting, base discovery without SMART enrichment, read-only host inventory discovery, and empty-inventory TUI startup/navigation/refresh.
+The new `tests/test_correctness.py` covers filesystem-versus-partition accounting, reserved space, zero and unknown values, block-unit conversion, multiple and nested mount targets, missing `findmnt`, escaped mount-path decoding, verified mount success, unobserved mount success, permission errors, timeout/missing-command handling, multi-target unmount, busy-target failure, unsupported swap mounting, base discovery without SMART enrichment, read-only host inventory discovery, and empty-inventory TUI startup/navigation/refresh.
 
 ### Verification record
 
 - **Local command:** `python -m unittest discover -s tests -v`
 - **Local harness:** 17 domain regression cases passed using a minimal `diskinfo` import stub because the local execution environment lacked `diskinfo` and `textual`.
-- **GitHub Actions:** [run 51919337831](https://github.com/zharia/disk_view/actions/runs/51919337831) passed on Ubuntu for Python 3.10, 3.11, 3.12, and 3.13. Each matrix job installed the declared project dependencies, compiled the application and tests, and passed all 19 tests, including the read-only host inventory smoke test and empty-inventory Textual test.
+- **GitHub Actions:** [run 51919496333](https://github.com/zharia/disk_view/actions/runs/51919337831) passed on Ubuntu for Python 3.10, 3.11, 3.12, and 3.13. Each matrix job installed the declared project dependencies, compiled the application and tests, and passed all 19 tests, including the read-only host inventory smoke test and empty-inventory Textual test.
 - **Environment limitation:** no real mount or unmount was performed; those operations are deliberately exercised only through mocked subprocess boundaries. The GitHub Actions Linux smoke test exercised real read-only device discovery and mount-table inspection.
 
 ### M0 result
