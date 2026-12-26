@@ -253,6 +253,32 @@ class StructuredInventoryTests(unittest.TestCase):
         self.assertEqual(manager.mounts[0].uuid, "fs-root")
 
 
+
+    def test_multi_source_mount_is_reconciled_to_all_backing_nodes(self):
+        payload = {"blockdevices": [
+            {"name": "sda", "path": "/dev/sda", "type": "disk", "size": 1000,
+             "maj:min": "8:0", "children": [
+                {"name": "sda1", "path": "/dev/sda1", "type": "part",
+                 "pkname": "sda", "size": 500, "maj:min": "8:1",
+                 "fstype": "btrfs", "uuid": "shared-fs"}]},
+            {"name": "sdb", "path": "/dev/sdb", "type": "disk", "size": 1000,
+             "maj:min": "8:16", "children": [
+                {"name": "sdb1", "path": "/dev/sdb1", "type": "part",
+                 "pkname": "sdb", "size": 500, "maj:min": "8:17",
+                 "fstype": "btrfs", "uuid": "shared-fs"}]},
+        ]}
+        mounts = {"filesystems": [{
+            "source": "/dev/sda1", "sources": ["/dev/sda1", "/dev/sdb1"],
+            "fstype": "btrfs", "target": "/mnt/shared",
+        }]}
+        manager = self.manager(lsblk=payload, findmnt=mounts, blkid="")
+        self.assertTrue(manager.refresh())
+        for node_name in ("sda1", "sdb1"):
+            node = next(n for n in manager.storage_nodes.values() if n.name == node_name)
+            self.assertIn("/mnt/shared", node.mount_points)
+        filesystem = next(fs for fs in manager.filesystems if fs.uuid == "shared-fs")
+        self.assertIn("/mnt/shared", filesystem.mount_targets)
+
     def test_shared_filesystem_uuid_aggregates_multiple_block_sources(self):
         payload = {
             "blockdevices": [
