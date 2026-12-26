@@ -332,6 +332,9 @@ class DiskTuiApp(App):
             or (total is not None and used is not None and available > total - used)
         ):
             capacity_warning = "Filesystem available capacity is inconsistent with total/used capacity."
+        utilisation = node.filesystem_use_percent
+        if capacity_warning or (utilisation is not None and not 0 <= utilisation <= 100):
+            utilisation = None
         lines = [
             f"{node.name}  ·  {node.node_type.upper()}",
             f"PATH                 {node.path or 'Unknown'}",
@@ -351,7 +354,7 @@ class DiskTuiApp(App):
             f"FILESYSTEM CAPACITY {format_bytes(node.filesystem_size)}",
             f"FILESYSTEM USED     {format_bytes(node.filesystem_used)}",
             f"AVAILABLE TO USER   {format_bytes(node.filesystem_available)}",
-            f"UTILISATION         {f'{node.filesystem_use_percent:.1f}%' if node.filesystem_use_percent is not None else 'Unknown'}",
+            f"UTILISATION         {f'{utilisation:.1f}%' if node.filesystem_use_percent is not None else 'Unknown'}",
             f"CAPACITY VALIDATION {capacity_warning or 'Consistent / not reported'}",
             f"MOUNT STATE         {'Mounted' if node.mount_points else 'Not mounted / unknown'}",
             f"MOUNT TARGETS       {', '.join(node.mount_points) or 'None observed'}",
