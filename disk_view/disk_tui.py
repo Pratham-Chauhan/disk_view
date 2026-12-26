@@ -61,7 +61,8 @@ class InfoScreen(Screen):
         self.info_tb.add_row("Size", data.size_str)
         self.info_tb.add_row("Storage node type", data.node_type)
         self.info_tb.add_row("Node identity", data.node_id or "Unknown")
-        self.info_tb.add_row("Parent node", data.parent_id or "None / top-level")
+        self.info_tb.add_row("Parent node", data.parent_name or "None / top-level")
+        self.info_tb.add_row("Parent identity", data.parent_id or "Not in current inventory")
         self.info_tb.add_row("Major:Minor", data.major_minor or "Unknown")
         if data.vendor or data.model:
             self.info_tb.add_row("Device", " ".join(x for x in (data.vendor, data.model) if x))
