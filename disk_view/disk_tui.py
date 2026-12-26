@@ -457,8 +457,9 @@ class DiskTuiApp(App):
     # Unmount Partition
     def action_umount_partition(self):
         """Attempts to unmount the currently selected partition."""
-        part_box = self.current_selected
-        if not part_box:
+        part_box = self.query_one_optional(f"#p_{self.b_idx}_{self.p_idx}", PartBox)
+        if part_box is None:
+            self.notify("No partition is selected.", severity="warning")
             return
 
         success, message = device_manager.umount_partition(part_box.pinfo)
@@ -473,11 +474,10 @@ class DiskTuiApp(App):
 
     def action_show_info(self):
         """Opens the detailed information modal for the selected partition."""
-        part_box = self.current_selected
-        if part_box:
+        part_box = self.query_one_optional(f"#p_{self.b_idx}_{self.p_idx}", PartBox)
+        if part_box is not None:
             self.ibox = InfoScreen()
             self.ibox.update_data(part_box.pinfo)
-
             self.push_screen(self.ibox)
 
     def action_toggle_usage(self):
