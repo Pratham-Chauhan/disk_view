@@ -177,6 +177,13 @@ class StructuredInventoryTests(unittest.TestCase):
         loop = next(n for n in manager.storage_nodes.values() if n.name == "loop0")
         self.assertEqual(loop.node_type, "loop")
 
+    def test_malformed_nested_lsblk_entry_is_rejected(self):
+        manager = self.manager(lsblk={"blockdevices": ["not-a-device-object"]},
+                               findmnt={"filesystems": []}, blkid="")
+        self.assertFalse(manager.refresh())
+        self.assertFalse(manager.capabilities["lsblk"])
+        self.assertIn("lsblk", manager.last_error.lower())
+
     def test_malformed_successful_findmnt_is_not_treated_as_empty_mount_table(self):
         manager = self.manager(findmnt={}, blkid="")
         self.assertTrue(manager.refresh())
