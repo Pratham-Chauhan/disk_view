@@ -158,10 +158,10 @@ class DeviceManagerTests(unittest.TestCase):
         part = PartitionInfo(name="sda1", path="/dev/sda1", type="ext4",
                              uuid="disk-id", disk_parent="sda")
         refreshed = [
-            PartitionInfo(name="sda1", path="/dev/sda1", type="ext4", uuid="disk-id",
-                          disk_parent="sda"),
-            PartitionInfo(name="sda1", path="/dev/sda1", type="ext4", uuid="disk-id",
-                          disk_parent="sda", mount_points=[target]),
+            [PartitionInfo(name="sda1", path="/dev/sda1", type="ext4", uuid="disk-id",
+                           disk_parent="sda")],
+            [PartitionInfo(name="sda1", path="/dev/sda1", type="ext4", uuid="disk-id",
+                           disk_parent="sda", mount_points=[target])],
         ]
         manager._fetch_partitions = lambda _disk: refreshed.pop(0)
         ok, message = manager.mount_partition(part)
