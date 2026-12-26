@@ -11,7 +11,7 @@ INC-001 through INC-005 have each been delivered and their recorded milestone ga
 
 **Audit verdict: conditionally satisfactory; further hardening is required before describing the complete product as fully reliable.**
 
-The CI result is valid evidence that the declared test suite passes on the four tested Python versions. It is not evidence that mount, unmount or device power-off has been exercised against real hardware; those mutation boundaries are deliberately mocked. Nor does the current suite cover every safety and concurrency property claimed by the increment documents.
+The CI result is valid evidence that the declared suite passes on the four tested Python versions, including the new regression cases. It is not evidence that mount, unmount or device power-off has been exercised against real hardware; those mutation boundaries are deliberately mocked.
 
 The audit distinguishes:
 - **Delivered:** the feature exists and its stated milestone/CI evidence is recorded.
@@ -24,12 +24,14 @@ The audit distinguishes:
 | Increment | Assessment | Principal observations |
 |---|---|---|
 | INC-001 — Correctness and reliability | **Delivered; broadly sound** | Capacity bases, empty inventory, refresh reconciliation, mount-state verification and subprocess failure handling have meaningful regression coverage. Invalid/inconsistent measurements still need explicit treatment rather than clamping. |
-| INC-002 — Storage topology and intelligence | **Delivered; broadly sound** | Structured `lsblk` inventory, `findmnt` mount instances, `blkid` enrichment, unknown-type retention, major:minor identity and sysfs graph edges are represented. The model is a snapshot of the current mount namespace, not a complete storage-management model. |
+| INC-002 — Storage topology and intelligence | **Delivered; hardened** | Structured `lsblk` inventory, `findmnt` mount instances, `blkid` enrichment, unknown-type retention, major:minor identity and sysfs graph edges are represented. Power-off fails closed when relationship discovery is incomplete or an edge is unresolved. The model remains a snapshot of the current mount namespace, not a complete storage-management model. |
 | INC-003 — TUI interaction and overview | **Delivered; broadly sound** | The interface has a topology explorer, details, search/sort, responsive layout and background refresh/health work. The recorded tests cover core navigation and empty states, but terminal-size and focus behaviour deserve broader automated coverage. |
 | INC-004 — Filesystem usage analysis | **Delivered; hardening required** | The scanner distinguishes apparent and allocated bytes, avoids intentional symlink traversal, skips known nested mounts, de-duplicates hard links, and supports bounded/cancellable scans. Path-based traversal remains vulnerable to concurrent path replacement; several claimed error cases are not directly tested. |
 | INC-005 — Advanced and safe operations | **Delivered; safety findings open** | Confirmation and post-operation reconciliation are present. Mount-target collision protection and stronger eject precondition checks are needed. The current tests do not adequately cover these edge cases. |
 
 ## 3. Findings
+
+The following findings describe the original audited baseline. Their remediation and closure evidence are recorded in section 6.
 
 ### AUD-001 — Mount can obscure data in an existing target directory
 
@@ -125,13 +127,14 @@ A residual race remains possible if another process mounts a filesystem after th
 
 ## 4. Verification and evidence review
 
-### Current baseline
+### Hardened baseline
 
-- Baseline commit: `542844da6acfb509ba60925cc3a91a950443fbd6`.
-- Latest CI: [run 51924711063](https://github.com/zharia/disk_view/actions/runs/51924711063).
+- Implementation baseline: `a614071a05c665bab0f1c2a070722738c830477d`.
+- CI: [run 51926773396](https://github.com/zharia/disk_view/actions/runs/51926773396).
 - Result: all four Python matrix jobs completed successfully.
-- Each matrix job installed the project, compiled the application and tests, and ran the unittest suite.
-- Recorded test count: 66 per Python version.
+- Each matrix job installed the project, compiled the application and tests, ran Ruff (`E4,E7,E9,F`), built wheel and source distributions, installed the wheel into an isolated target directory, smoke-imported application modules, and ran the unittest suite.
+- Recorded test count: **86 tests per Python version**.
+- Runtime dependencies declare compatible major-version bounds: Textual `>=8.2,<9`; Pydantic `>=2.12,<3`. This is deliberate compatibility bounding, not an exact lockfile.
 
 ### What this establishes
 
@@ -144,7 +147,7 @@ A residual race remains possible if another process mounts a filesystem after th
 
 - No real mount, unmount or device power-off was performed by the regression suite.
 - CI does not establish correctness across every Linux distribution, util-linux version, storage controller, filesystem, mount namespace, terminal emulator or desktop session.
-- The current workflow does not run a linter, static type checker, dependency vulnerability audit, wheel/sdist build-and-install test, or a real-device integration suite.
+- The workflow runs selected Ruff correctness/import checks and builds/tests distributions; it does not run a static type checker, dependency vulnerability audit, or real-device integration suite.
 - The project does not yet have a repository `LICENSE` file; the README correctly warns users not to assume redistribution rights.
 
 ## 5. Cross-cutting quality recommendations
@@ -153,17 +156,39 @@ A residual race remains possible if another process mounts a filesystem after th
 2. Make preconditions fail closed when inventory is stale, incomplete or contradictory.
 3. Treat unknown and inconsistent measurements as unknown; never convert them into reassuring-looking values.
 4. Capture worker-specific cancellation state and reject stale asynchronous results.
-5. Add a small static-quality gate (at minimum Ruff) and a wheel/sdist packaging smoke test. Avoid introducing heavyweight tooling without a concrete benefit.
-6. Pin or bound dependency compatibility deliberately; the current lower-bound-only declarations install the latest compatible releases in CI, not a reproducible dependency set.
+5. **Completed:** CI now runs Ruff checks (`E4,E7,E9,F`) and builds/smoke-tests wheel and source distributions.
+6. **Completed:** runtime dependencies are bounded to compatible major versions. Exact reproducibility would require a separately maintained lock/constraints file and is not claimed.
 7. Keep README claims, increment acceptance records and CI references synchronised with the actual implementation.
 8. Keep filesystem repair, formatting, partitioning, RAID/LVM mutation and encryption changes behind a separate safety/design approval gate.
 
-## 6. Audit disposition
+## 6. Remediation and closure record
 
-The five increments remain recorded as **delivered** because their stated milestone gates and baseline CI runs passed. This audit does **not** certify the implementation as fully hardened.
+All findings are resolved:
 
-**Open before an unqualified reliability sign-off:** AUD-001 and AUD-002.  
-**Open for robust correctness and evidence:** AUD-003 through AUD-006.  
-**Documentation correction:** AUD-007 completed.
+| Finding | Resolution | Regression evidence |
+|---|---|---|
+| AUD-001 | Freshly revalidate selected filesystem and mount inventory; reject unsafe mount root, symlink, non-directory, non-empty and already-mounted targets; use a single-level `mkdir --` rather than `mkdir -p`. | Mount-target collision, symlink, non-directory, non-empty and safe-creation tests. |
+| AUD-002 | Refresh and revalidate disk identity; require `findmnt`; record sysfs graph completeness; traverse children, holders and backing-device edges with cycle protection; abort on incomplete/unresolved edges or mounted nodes. | Holder-only mounted layer, unresolved edge, incomplete sysfs, stale selection, refresh failure and unavailable-`findmnt` tests. |
+| AUD-003 | Replace recursive path opens with descriptor-relative `stat` and `open(O_DIRECTORY | O_NOFOLLOW)`; compare opened directory device/inode and mount ID before descent. | Deterministic directory-to-symlink replacement, disappearing entry, permission denial and nested mount-boundary tests. |
+| AUD-004 | Capture one cancellation event per worker, set/cancel the prior worker on rescan/unmount, and ignore stale worker completion. | Worker receives the exact event captured for its scan; cancellation and partial-result tests. |
+| AUD-005 | Preserve a capacity diagnostic, suppress derived values and percentages for contradictory inputs, and display capacity validation in the detail pane. | Negative/over-total/inconsistent free and available capacity model and builder tests. |
+| AUD-006 | Added direct regression cases for the missing operation, scanner and capacity edge cases. | Full suite expanded from 66 to 86 tests per Python version. |
+| AUD-007 | Reconciled README, roadmap, increment tracker, status labels and historical CI links. | Documentation changes committed and linked from the project index. |
 
-The next engineering work should close the high-severity operation-safety findings first, then harden scanner traversal/cancellation and capacity validation, and finally add the missing regression evidence. Re-run the full Python matrix after those changes and update this report with closure evidence rather than simply changing finding statuses by assertion.
+### Verification
+
+- [CI run 51926773396](https://github.com/zharia/disk_view/actions/runs/51926773396) passed on Python 3.10, 3.11, 3.12 and 3.13.
+- Each job passed compile, Ruff static checks, wheel/sdist build, isolated wheel import smoke test, and all 86 regression tests.
+- Runtime dependencies are bounded to Textual `>=8.2,<9` and Pydantic `>=2.12,<3`.
+- No physical mount, unmount or power-off operation was performed in CI. Mutating command boundaries remain mocked by design.
+
+### Residual limitations
+
+- This is not a real-device certification. Filesystem, controller, util-linux, kernel and mount-namespace behaviour still varies across Linux hosts.
+- A userspace precondition check cannot eliminate the final race where another privileged process changes the mount namespace immediately after the check. The implementation minimises this window and verifies observed post-operation state.
+- The scanner is resistant to path substitution and checks mount IDs when procfs exposes them; it remains a live observation, not a snapshot, and files can change while being measured.
+- No static type checker or dependency vulnerability scanner is configured.
+- No repository `LICENSE` file exists; redistribution rights remain unspecified.
+- Filesystem repair, formatting, partitioning, RAID/LVM mutation and encryption changes remain explicitly out of scope.
+
+**Final disposition:** INC-001 through INC-005 remain delivered. AUD-001 through AUD-007 are **resolved** with automated regression evidence and passing CI. The project has a materially stronger reliability baseline; physical-device behaviour remains an explicit environment limitation rather than an untested claim of success.
