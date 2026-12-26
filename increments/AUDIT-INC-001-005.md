@@ -3,8 +3,8 @@
 **Audit date:** 2026-12-26  
 **Repository:** `zharia/disk_view`  
 **Original audited baseline:** `542844da6acfb509ba60925cc3a91a950443fbd6`  
-**Hardened implementation baseline:** `6315fffb9b53d4ef0d184a3fef8190b44df0ae11`  
-**Verification CI:** [run 51927520507](https://github.com/zharia/disk_view/actions/runs/51927520507) — all jobs passed on Python 3.10, 3.11, 3.12 and 3.13; 93 tests per matrix job, Ruff checks, and wheel/sdist build plus wheel import smoke test.
+**Hardened implementation baseline:** `d631a9f63d2b14a727a219462cd39b2bc04b8c91`  
+**Verification CI:** [run 51927913155](https://github.com/zharia/disk_view/actions/runs/51927913155) — all jobs passed on Python 3.10, 3.11, 3.12 and 3.13; 96 tests per matrix job, Ruff checks, and wheel/sdist build plus wheel import smoke test.
 
 ## 1. Executive assessment
 
@@ -130,11 +130,11 @@ A residual race remains possible if another process mounts a filesystem after th
 
 ### Hardened baseline
 
-- Implementation baseline: `6315fffb9b53d4ef0d184a3fef8190b44df0ae11`.
-- CI: [run 51927520507](https://github.com/zharia/disk_view/actions/runs/51927520507).
+- Implementation baseline: `d631a9f63d2b14a727a219462cd39b2bc04b8c91`.
+- CI: [run 51927913155](https://github.com/zharia/disk_view/actions/runs/51927913155).
 - Result: all four Python matrix jobs completed successfully.
 - Each matrix job installed the project, compiled the application and tests, ran Ruff (`E4,E7,E9,F`), built wheel and source distributions, installed the wheel into an isolated target directory, smoke-imported application modules, and ran the unittest suite.
-- Recorded test count: **93 tests per Python version**.
+- Recorded test count: **96 tests per Python version**.
 - Runtime dependencies declare compatible major-version bounds: Textual `>=8.2,<9`; Pydantic `>=2.12,<3`. This is deliberate compatibility bounding, not an exact lockfile.
 
 ### What this establishes
@@ -168,18 +168,18 @@ All findings are resolved:
 
 | Finding | Resolution | Regression evidence |
 |---|---|---|
-| AUD-001 | Freshly revalidate selected filesystem and mount inventory before mount/unmount; reject unsafe mount root, symlink, non-directory, non-empty and already-mounted targets; use a single-level `mkdir --` rather than `mkdir -p`. | Mount-target collision, symlink, non-directory, non-empty and safe empty-directory tests; fresh unmount-target validation tests. |
+| AUD-001 | Bind mount/unmount to the exact confirmed filesystem identity and mount-target set; freshly revalidate inventory; reject unsafe mount roots, symlinks, non-directories, non-empty and already-mounted targets; use a single-level `mkdir --` rather than `mkdir -p`. | Mount-target collision, symlink, non-directory, non-empty and safe empty-directory tests; changed filesystem identity and changed unmount-target confirmation tests. |
 | AUD-002 | Refresh and revalidate disk identity; require `findmnt`; record sysfs graph completeness; traverse children, holders and backing-device edges with cycle protection; abort on incomplete/unresolved edges or mounted nodes. | Holder-only mounted layer, graph cycle, unresolved edge, incomplete sysfs, stale selection, refresh failure and unavailable/malformed-`findmnt` tests. |
 | AUD-003 | Replace recursive path opens with descriptor-relative `stat` and `open(O_DIRECTORY | O_NOFOLLOW)`; compare opened directory device/inode and mount ID before descent. | Deterministic directory-to-symlink replacement, disappearing entry, permission denial and nested mount-boundary tests. |
 | AUD-004 | Capture one cancellation event per worker, set/cancel the prior worker on rescan/unmount, and ignore stale worker completion. | Worker receives the exact event captured for its scan; stale progress is ignored; cancellation and partial-result tests. |
 | AUD-005 | Preserve a capacity diagnostic, suppress derived values and percentages for contradictory inputs, and display capacity validation in the detail pane. | Negative/over-total/inconsistent free and available capacity model and builder tests. |
-| AUD-006 | Added direct regression cases for the missing operation, scanner and capacity edge cases. | Full suite expanded from 66 to 93 tests per Python version, including stale unmount-target, malformed mount-inventory and stale scan-progress cases. |
+| AUD-006 | Added direct regression cases for the missing operation, scanner and capacity edge cases. | Full suite expanded from 66 to 96 tests per Python version, including stale mount/unmount confirmation, malformed `lsblk`/`findmnt` inventory and stale scan-progress cases. |
 | AUD-007 | Reconciled README, roadmap, increment tracker, status labels and historical CI links. | Documentation changes committed and linked from the project index. |
 
 ### Verification
 
-- [CI run 51927520507](https://github.com/zharia/disk_view/actions/runs/51927520507) passed on Python 3.10, 3.11, 3.12 and 3.13.
-- Each job passed compile, Ruff static checks, wheel/sdist build, isolated wheel import smoke test, and all 93 regression tests.
+- [CI run 51927913155](https://github.com/zharia/disk_view/actions/runs/51927913155) passed on Python 3.10, 3.11, 3.12 and 3.13.
+- Each job passed compile, Ruff static checks, wheel/sdist build, isolated wheel import smoke test, and all 96 regression tests.
 - Runtime dependencies are bounded to Textual `>=8.2,<9` and Pydantic `>=2.12,<3`.
 - No physical mount, unmount or power-off operation was performed in CI. Mutating command boundaries remain mocked by design.
 
