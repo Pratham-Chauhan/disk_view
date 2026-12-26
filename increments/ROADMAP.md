@@ -43,4 +43,4 @@ INC-005 is complete and M4 has passed. Disk View provides confirmed mount/unmoun
 
 ## Scope discipline
 
-The five planned increments have been delivered. The immediate next work is the post-delivery hardening audit in [AUDIT-INC-001-005.md](AUDIT-INC-001-005.md). Close its high-priority safety findings and strengthen the regression suite before defining further storage-management capabilities. Filesystem maintenance remains separately gated.
+The five planned increments have been delivered, and the post-delivery hardening audit is closed. The immediate product state is a hardened inspection and controlled-operations baseline. Further capabilities should be separately scoped; filesystem repair, formatting, partitioning, RAID/LVM mutation and encryption changes remain behind an independent safety/design approval gate.
