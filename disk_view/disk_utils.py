@@ -232,7 +232,7 @@ class DeviceManager:
             mount_points = self._as_list(raw.get("mountpoints") or raw.get("mountpoint"))
             content_type = str(prefer("fstype", "TYPE") or "unknown").lower()
             content_uuid = str(prefer("uuid", "UUID") or "")
-            is_signature = content_type in self.NONFILESYSTEM_SIGNATURES
+            is_signature = content_type in self.NON_FILESYSTEM_SIGNATURES
             node = StorageNode(
                 id=identity, name=name, path=path, kernel_name=kname,
                 node_type=str(raw.get("type") or "unknown").lower(),
@@ -334,7 +334,7 @@ class DeviceManager:
         filesystems = {}
         for node in nodes.values():
             fstype = node.filesystem_type
-            if fstype in self.NONFILESYSTEM_SIGNATURES:
+            if fstype in self.NON_FILESYSTEM_SIGNATURES:
                 continue
             if fstype in ("", "unknown") and not node.filesystem_uuid:
                 continue
