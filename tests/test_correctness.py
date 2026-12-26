@@ -155,6 +155,7 @@ class DeviceManagerTests(unittest.TestCase):
         def runner(args, **kwargs):
             raise subprocess.TimeoutExpired(args, 15)
         manager = DeviceManager(runner=runner)
+        manager.refresh = lambda: True
         part = PartitionInfo(name="sda1", path="/dev/sda1", type="ext4", disk_parent="sda")
         manager._fetch_partitions = lambda _disk: [
             PartitionInfo(name="sda1", path="/dev/sda1", type="ext4", disk_parent="sda")
@@ -167,6 +168,7 @@ class DeviceManagerTests(unittest.TestCase):
         def runner(args, **kwargs):
             raise FileNotFoundError("sudo")
         manager = DeviceManager(runner=runner)
+        manager.refresh = lambda: True
         part = PartitionInfo(name="sda1", path="/dev/sda1", type="ext4", disk_parent="sda")
         manager._fetch_partitions = lambda _disk: [
             PartitionInfo(name="sda1", path="/dev/sda1", type="ext4", disk_parent="sda")
@@ -180,6 +182,7 @@ class DeviceManagerTests(unittest.TestCase):
         def runner(args, **kwargs):
             raise subprocess.CalledProcessError(1, args, stderr="permission denied")
         manager = DeviceManager(runner=runner)
+        manager.refresh = lambda: True
         part = PartitionInfo(name="sda1", path="/dev/sda1", type="ext4", disk_parent="sda")
         manager._fetch_partitions = lambda _disk: [
             PartitionInfo(name="sda1", path="/dev/sda1", type="ext4", disk_parent="sda")
