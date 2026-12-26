@@ -528,12 +528,12 @@ class DiskTuiApp(App):
     def _complete_health(self, identity, health, error):
         if error:
             self.notify(f"Health query failed: {error}", title="Device health", severity="error")
+        self._update_overview()
+        self._rebuild_topology(identity)
         if identity == self.selected_node_id:
             node = device_manager.storage_nodes.get(identity)
             if node:
                 self._show_health(health, node)
-        self._update_overview()
-        self._rebuild_topology(identity)
 
     def action_refresh(self):
         selected = self.selected_node_id
