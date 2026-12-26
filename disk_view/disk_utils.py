@@ -569,19 +569,19 @@ class DeviceManager:
                 payload = json.loads(result.stdout or "{}")
                 if payload:
                     metrics = []
-                    smart_status = payload.get("smart_status", {}).get("passed")
-                    temperature = payload.get("temperature", {}).get("current")
+                    smart_status = (payload.get("smart_status") or {}).get("passed")
+                    temperature = (payload.get("temperature") or {}).get("current")
                     if temperature is not None:
                         metrics.append(self._health_metric(
                             "temperature", temperature, "°C", "Current device temperature", "smartctl"))
-                    power = payload.get("power_on_time", {}).get("hours")
+                    power = (payload.get("power_on_time") or {}).get("hours")
                     if power is not None:
                         metrics.append(self._health_metric(
                             "power_on_hours", power, "hours", "Accumulated power-on time", "smartctl"))
-                    for attribute in payload.get("ata_smart_attributes", {}).get("table", []):
+                    for attribute in (payload.get("ata_smart_attributes") or {}).get("table", []):
                         name = attribute.get("name")
                         raw = attribute.get("raw", {}).get("value")
-                        if name and raw is not None:
+                        if name and isinstance(raw, (str, int, float, bool)):
                             metrics.append(self._health_metric(
                                 str(name), raw, "", "Raw ATA SMART attribute value", "smartctl"))
                     nvme_log = payload.get("nvme_smart_health_information_log")
