@@ -20,6 +20,11 @@ from .models import (
 class DeviceManager:
     """Collect a loss-minimising view of Linux block, filesystem and mount layers."""
 
+    NON_FILESYSTEM_SIGNATURES = {
+        "crypto_luks", "lvm2_member", "linux_raid_member",
+        "isw_raid_member", "ddf_raid_member", "swap", "zfs_member",
+    }
+
     LSBLK_COLUMNS = (
         "NAME,KNAME,PATH,TYPE,SIZE,PKNAME,MAJ:MIN,MODEL,VENDOR,SERIAL,TRAN,"
         "ROTA,RM,RO,FSTYPE,FSVER,LABEL,UUID,PARTLABEL,PARTUUID,PARTTYPE,"
@@ -225,6 +230,9 @@ class DeviceManager:
                 value = raw.get(field)
                 return value if value not in (None, "", "-") else blk.get(blkid_field, "")
             mount_points = self._as_list(raw.get("mountpoints") or raw.get("mountpoint"))
+            content_type = str(prefer("fstype", "TYPE") or "unknown").lower()
+            content_uuid = str(prefer("uuid", "UUID") or "")
+            is_signature = content_type in self.NONFILESYSTEM_SIGNATURES
             node = StorageNode(
                 id=identity, name=name, path=path, kernel_name=kname,
                 node_type=str(raw.get("type") or "unknown").lower(),
@@ -238,10 +246,11 @@ class DeviceManager:
                 removable=self._optional_bool(raw.get("rm")),
                 read_only=self._optional_bool(raw.get("ro")),
                 major_minor=major_minor,
-                filesystem_type=str(prefer("fstype", "TYPE") or "unknown").lower(),
+                filesystem_type=content_type,
                 filesystem_version=str(prefer("fsver", "VERSION") or ""),
                 filesystem_label=str(prefer("label", "LABEL") or ""),
-                filesystem_uuid=str(prefer("uuid", "UUID") or ""),
+                filesystem_uuid="" if is_signature else content_uuid,
+                signature_uuid=content_uuid if is_signature else "",
                 partition_label=str(prefer("partlabel", "PART_ENTRY_NAME") or ""),
                 partition_uuid=str(prefer("partuuid", "PART_ENTRY_UUID") or ""),
                 partition_type=str(prefer("parttype", "PART_ENTRY_TYPE") or ""),
@@ -327,13 +336,9 @@ class DeviceManager:
             for source in mount.sources or ([mount.source] if mount.source else []):
                 by_source.setdefault(source.split("[", 1)[0], []).append(mount.target)
         filesystems = {}
-        non_filesystem_signatures = {
-            "crypto_luks", "lvm2_member", "linux_raid_member",
-            "isw_raid_member", "ddf_raid_member", "swap",
-        }
         for node in nodes.values():
             fstype = node.filesystem_type
-            if fstype in non_filesystem_signatures:
+            if fstype in self.NONFILESYSTEM_SIGNATURES:
                 continue
             if fstype in ("", "unknown") and not node.filesystem_uuid:
                 continue
@@ -375,7 +380,7 @@ class DeviceManager:
         return PartitionInfo(
             name=node.name, path=node.path, type=node.filesystem_type,
             part_name=node.partition_label, label=node.filesystem_label,
-            uuid=node.filesystem_uuid, disk_parent=root_name,
+            uuid=node.filesystem_uuid, signature_uuid=node.signature_uuid, disk_parent=root_name,
             size=node.size, size_str=self._human_bytes(node.size),
             filesystem_size=total, free_size=free, available_size=available,
             free_size_str=self._human_bytes(free), mount_points=points,
