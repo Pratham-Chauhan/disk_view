@@ -115,9 +115,12 @@ class DeviceManagerTests(unittest.TestCase):
         manager.refresh = lambda: True
         part = PartitionInfo(name="sda1", path="/dev/sda1", type="ext4",
                              disk_parent="sda", mount_points=["/mnt/a", "/mnt/a/nested", "/mnt/b"])
-        manager._fetch_partitions = lambda _disk: [
-            PartitionInfo(name="sda1", path="/dev/sda1", type="ext4", disk_parent="sda")
+        snapshots = [
+            [PartitionInfo(name="sda1", path="/dev/sda1", type="ext4", disk_parent="sda",
+                           mount_points=["/mnt/a", "/mnt/a/nested", "/mnt/b"])],
+            [PartitionInfo(name="sda1", path="/dev/sda1", type="ext4", disk_parent="sda")],
         ]
+        manager._fetch_partitions = lambda _disk: snapshots.pop(0)
         ok, message = manager.umount_partition(part)
         self.assertTrue(ok)
         self.assertEqual(message, "")
@@ -261,6 +264,18 @@ class DeviceManagerTests(unittest.TestCase):
         manager = DeviceManager(runner=runner)
         part = PartitionInfo(name="sda1", path="/dev/sda1", type="ext4",
                              disk_parent="sda", mount_points=["/mnt/a"])
+        refresh_count = {"value": 0}
+        def refresh():
+            refresh_count["value"] += 1
+            if refresh_count["value"] == 1:
+                manager._capabilities = {"findmnt": True}
+                return True
+            return False
+        manager.refresh = refresh
+        manager._fetch_partitions = lambda _disk: [
+            PartitionInfo(name="sda1", path="/dev/sda1", type="ext4",
+                          disk_parent="sda", mount_points=["/mnt/a"])
+        ]
         ok, message = manager.umount_partition(part)
         self.assertFalse(ok)
         self.assertIn("could not be verified", message)
