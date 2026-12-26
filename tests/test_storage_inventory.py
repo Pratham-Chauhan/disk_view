@@ -299,6 +299,8 @@ class StructuredInventoryTests(unittest.TestCase):
         manager = self.manager(lsblk=payload, findmnt={"filesystems": []}, blkid="")
         self.assertTrue(manager.refresh())
         self.assertEqual(manager.storage_nodes["dev:8:1"].filesystem_type, "crypto_luks")
+        self.assertEqual(manager.storage_nodes["dev:8:1"].filesystem_uuid, "")
+        self.assertEqual(manager.storage_nodes["dev:8:1"].signature_uuid, "luks-container")
         self.assertEqual(manager.filesystems, [])
 
     def test_sysfs_relationships_are_retained(self):
