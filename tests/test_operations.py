@@ -128,6 +128,27 @@ class SafeEjectTests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("missing:holder", message)
 
+    def test_eject_graph_cycle_is_traversed_once_and_can_complete(self):
+        disk = StorageNode(id="disk:1", name="sdb", path="/dev/sdb", node_type="disk",
+                           removable=True, transport="usb", holders=["dm:1"])
+        mapper = StorageNode(id="dm:1", name="dm-1", path="/dev/dm-1", node_type="crypt",
+                             holders=["disk:1"])
+        calls = []
+        def runner(args, **kwargs):
+            calls.append(args)
+            return subprocess.CompletedProcess(args, 0, "", "")
+        manager = self.make_manager([disk, mapper], runner=runner)
+        refresh_count = {"value": 0}
+        def refresh():
+            refresh_count["value"] += 1
+            if refresh_count["value"] == 2:
+                manager._storage_nodes = {}
+            return True
+        manager.refresh = refresh
+        ok, message = manager.eject_device(disk.id)
+        self.assertTrue(ok, message)
+        self.assertEqual(len(calls), 1)
+
     def test_eject_refuses_selected_disk_that_changed_during_refresh(self):
         disk = StorageNode(id="disk:1", name="sdb", path="/dev/sdb", node_type="disk",
                            removable=True, transport="usb")
