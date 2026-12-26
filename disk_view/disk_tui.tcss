@@ -1,85 +1,142 @@
-InfoScreen {
-    align: right top;
-    background: rgba(9, 9, 124, 0);
-
-}
-#info_modal {
-    width: 34;
-    height: auto;
+Screen {
+    background: #0b1118;
 }
 
-#info_tb{
-    # background: #8e454578;
-    # layout: grid;
-    # grid-size: 2 2;
-    margin: 0 0 1 0;
-    # height: 13;
-    width: 100%
-}
-#info_title {
-    text-align: center;
-    # background: red;
+Header {
+    background: #102235;
+    color: #e6f1ff;
 }
 
-DiskTuiApp {
-    layout: vertical;
+Footer {
+    background: #102235;
 }
 
-BlockDeviceBox {
-    layout: grid;
-    # grid-size: 3;
-    # grid-rows: 7;
-    # grid-gutter: 1;
-    border: solid hsla(90, 70%, 62%, 1.00);
-    
-    border-title-background: hsla(146, 44%, 21%, 1.00);
-    height: auto;
-
+#overview {
+    height: 3;
+    padding: 1 2;
+    background: #13283a;
+    color: #b9d9f4;
+    content-align: left middle;
+    text-style: bold;
 }
 
-PartBox {
-    # background: orange;
-    height: 5;
-    padding-left: 1;
-    padding-right: 1;
-    border: solid grey;
-    border-subtitle-color: #0c0cb5ff;
-    border-title-align: center;
-    border-subtitle-align: right;
-
-}
-
-PartUsageBar {
-    # border: solid;
-    background: black;
+#toolbar {
+    height: 3;
+    padding: 0 1;
+    background: #0e1924;
     layout: horizontal;
-    height: 1;
-
-}
-.selected {
-    border: heavy hsla(53, 94%, 64%, 1.00)
 }
 
-.ssd {
-
-    border: solid hsla(90, 70%, 62%, 1.00);
-
-    border-title-color: hsla(100, 43%, 7%, 1.00);
-    border-title-background: hsla(96, 43%, 46%, 1.00);
+#search {
+    width: 1fr;
+    margin-right: 1;
 }
 
-.hidden {
-    display: none;
-    background: #4a4a4aff
+#sort {
+    width: 32;
+}
 
+#workspace {
+    height: 1fr;
+    layout: horizontal;
+    padding: 1;
 }
-#occupy_space {
-    background: #25a0da;
-    width: 67%;
-    height: 100%;
+
+#topology {
+    width: 42%;
+    height: 1fr;
+    border: round #285276;
+    background: #0d1822;
+    padding: 0 1;
 }
-#free_space {
-    background: grey;
-    width: 33%;
-    height: 100%;
+
+#detail-panel {
+    width: 58%;
+    height: 1fr;
+    padding-left: 1;
+}
+
+#details {
+    height: 1fr;
+    border: round #285276;
+    background: #101e2a;
+    color: #d5e5f3;
+    padding: 1 2;
+    overflow-y: auto;
+}
+
+#health {
+    height: auto;
+    min-height: 5;
+    max-height: 12;
+    border: round #46613f;
+    background: #17241e;
+    color: #c9e4ca;
+    padding: 1 2;
+    overflow-y: auto;
+}
+
+Tree {
+    color: #d5e5f3;
+}
+
+Tree > .tree--guides {
+    color: #42627d;
+}
+
+Tree > .tree--cursor {
+    background: #1b3b55;
+    color: #ffffff;
+    text-style: bold;
+}
+
+@media (width < 100) {
+    #workspace {
+        layout: vertical;
+    }
+
+    #topology {
+        width: 100%;
+        height: 1fr;
+    }
+
+    #detail-panel {
+        width: 100%;
+        height: 1fr;
+        padding-left: 0;
+        padding-top: 1;
+    }
+
+    #sort {
+        width: 24;
+    }
+}
+
+@media (width < 60) {
+    #overview {
+        height: 4;
+        padding: 0 1;
+    }
+
+    #toolbar {
+        height: 5;
+        layout: vertical;
+    }
+
+    #search {
+        width: 100%;
+        margin-right: 0;
+    }
+
+    #sort {
+        width: 100%;
+    }
+
+    #workspace {
+        padding: 0;
+    }
+
+    #details {
+        padding: 1;
+    }
 }
