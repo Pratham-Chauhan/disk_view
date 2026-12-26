@@ -159,7 +159,7 @@ class DeviceManager:
                 result = self._run_readonly(command + ["--output", columns])
                 if result.returncode == 0:
                     payload = json.loads(result.stdout or "{}")
-                    if not isinstance(payload.get("blockdevices", []), list):
+                    if not isinstance(payload, dict) or not isinstance(payload.get("blockdevices"), list):
                         raise ValueError("lsblk JSON has no blockdevices array")
                     self._set_capability("lsblk", True)
                     return payload
@@ -208,9 +208,20 @@ class DeviceManager:
                     continue
                 self._set_capability("findmnt", True)
                 data = json.loads(result.stdout or "{}")
+                if not isinstance(data, dict):
+                    raise ValueError("findmnt JSON root is not an object")
                 entries = data.get("filesystems")
                 if not isinstance(entries, list):
                     raise ValueError("findmnt JSON has no filesystems array")
+                def validate_entries(items):
+                    for entry in items:
+                        if not isinstance(entry, dict):
+                            raise ValueError("findmnt filesystem entry is not an object")
+                        children = entry.get("children") or []
+                        if not isinstance(children, list):
+                            raise ValueError("findmnt children field is not an array")
+                        validate_entries(children)
+                validate_entries(entries)
                 mounts = []
                 def visit(entries):
                     for item in entries:
