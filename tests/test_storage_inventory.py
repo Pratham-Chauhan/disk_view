@@ -1,0 +1,198 @@
+import json
+import subprocess
+import unittest
+from unittest.mock import patch
+
+from disk_view.disk_utils import DeviceManager
+from disk_view.models import StorageNode
+
+
+def fixture_lsblk():
+    return {
+        "blockdevices": [
+            {
+                "name": "sda", "kname": "sda", "path": "/dev/sda",
+                "type": "disk", "size": 1000000000, "maj:min": "8:0",
+                "model": "Example SATA", "vendor": "Example", "tran": "sata",
+                "rota": True, "rm": False, "ro": False,
+                "children": [
+                    {
+                        "name": "sda1", "kname": "sda1", "path": "/dev/sda1",
+                        "type": "part", "pkname": "sda", "size": 500000000,
+                        "maj:min": "8:1", "fstype": "ext4", "fsver": "1.0",
+                        "label": "rootfs", "uuid": "fs-root", "partuuid": "part-root",
+                        "partlabel": "Root partition", "parttype": "8300",
+                        "fssize": 490000000, "fsused": 200000000,
+                        "fsavail": 270000000, "fsuse%": "40.8",
+                        "mountpoints": ["/"],
+                    },
+                    {
+                        "name": "sda2", "kname": "sda2", "path": "/dev/sda2",
+                        "type": "part", "pkname": "sda", "size": 500000000,
+                        "maj:min": "8:2", "fstype": "mysteryfs",
+                    },
+                ],
+            },
+            {
+                "name": "dm-0", "kname": "dm-0", "path": "/dev/dm-0",
+                "type": "crypt", "pkname": "sda2", "size": 400000000,
+                "maj:min": "253:0", "fstype": "xfs", "uuid": "crypt-fs",
+                "mountpoints": ["/srv"],
+            },
+            {
+                "name": "loop0", "kname": "loop0", "path": "/dev/loop0",
+                "type": "loop", "size": 123456, "maj:min": "7:0",
+            },
+        ]
+    }
+
+
+def fixture_findmnt():
+    return {
+        "filesystems": [
+            {"source": "/dev/sda1", "sources": ["/dev/sda1"],
+             "fstype": "ext4", "target": "/", "options": "rw,relatime"},
+            {"source": "/dev/dm-0", "sources": ["/dev/dm-0"],
+             "fstype": "xfs", "target": "/srv", "options": "rw"},
+            {"source": "tmpfs", "sources": ["tmpfs"],
+             "fstype": "tmpfs", "target": "/run", "options": "rw"},
+        ]
+    }
+
+
+class StructuredInventoryTests(unittest.TestCase):
+    def manager(self, lsblk=None, findmnt=None, blkid=None):
+        lsblk = fixture_lsblk() if lsblk is None else lsblk
+        findmnt = fixture_findmnt() if findmnt is None else findmnt
+        blkid = "DEVNAME=/dev/sda2\nTYPE=crypto_LUKS\nUUID=luks-id\n"
+        def runner(args, **kwargs):
+            command = args[0]
+            if command == "lsblk":
+                return subprocess.CompletedProcess(args, 0, json.dumps(lsblk), "")
+            if command == "blkid":
+                return subprocess.CompletedProcess(args, 0, blkid, "")
+            if command == "findmnt":
+                return subprocess.CompletedProcess(args, 0, json.dumps(findmnt), "")
+            raise AssertionError(f"Unexpected command: {args}")
+        manager = DeviceManager(runner=runner)
+        manager._read_sysfs_edges = lambda node: None
+        return manager
+
+    def test_structured_inventory_preserves_nested_and_non_partition_nodes(self):
+        manager = self.manager()
+        self.assertTrue(manager.refresh(), manager.last_error)
+        self.assertEqual({node.name for node in manager.storage_nodes.values()},
+                         {"sda", "sda1", "sda2", "dm-0", "loop0"})
+        sda = next(node for node in manager.storage_nodes.values() if node.name == "sda")
+        sda1 = next(node for node in manager.storage_nodes.values() if node.name == "sda1")
+        dm0 = next(node for node in manager.storage_nodes.values() if node.name == "dm-0")
+        self.assertEqual(sda1.parent_id, sda.id)
+        self.assertIn(sda1.id, sda.children)
+        self.assertEqual(dm0.parent_name, "sda2")
+        self.assertEqual(dm0.node_type, "crypt")
+        self.assertEqual(len(manager.block_devices), 2)  # disk and loop are top-level
+        self.assertIn("sda", manager.partitions)
+        self.assertEqual({part.name for part in manager.partitions["sda"]},
+                         {"sda1", "sda2", "dm-0"})
+        self.assertIn("loop0", manager.partitions)
+
+    def test_blkid_fills_missing_identity_without_overwriting_lsblk(self):
+        manager = self.manager()
+        self.assertTrue(manager.refresh())
+        node = next(n for n in manager.storage_nodes.values() if n.name == "sda2")
+        self.assertEqual(node.filesystem_type, "crypt_luks")
+        self.assertEqual(node.filesystem_uuid, "luks-id")
+        root = next(n for n in manager.storage_nodes.values() if n.name == "sda1")
+        self.assertEqual(root.filesystem_uuid, "fs-root")
+
+    def test_findmnt_creates_independent_mount_instances_and_filesystems(self):
+        manager = self.manager()
+        self.assertTrue(manager.refresh())
+        self.assertEqual({m.target for m in manager.mounts}, {"/", "/srv", "/run"})
+        self.assertEqual({m.filesystem_type for m in manager.mounts}, {"ext4", "xfs", "tmpfs"})
+        root = next(n for n in manager.storage_nodes.values() if n.name == "sda1")
+        self.assertIn("/", root.mount_points)
+        self.assertTrue(any(fs.uuid == "fs-root" for fs in manager.filesystems))
+
+    def test_unknown_filesystem_and_unusual_node_types_are_retained(self):
+        manager = self.manager()
+        self.assertTrue(manager.refresh())
+        node = next(n for n in manager.storage_nodes.values() if n.name == "sda2")
+        self.assertEqual(node.filesystem_type, "crypt_luks")
+        self.assertIn("sda2", {p.name for p in manager.partitions["sda"]})
+        loop = next(n for n in manager.storage_nodes.values() if n.name == "loop0")
+        self.assertEqual(loop.node_type, "loop")
+
+    def test_missing_optional_blkid_and_findmnt_do_not_discard_block_inventory(self):
+        lsblk = fixture_lsblk()
+        def runner(args, **kwargs):
+            if args[0] == "lsblk":
+                return subprocess.CompletedProcess(args, 0, json.dumps(lsblk), "")
+            if args[0] in {"blkid", "findmnt"}:
+                raise FileNotFoundError(args[0])
+            raise AssertionError(args)
+        manager = DeviceManager(runner=runner)
+        manager._read_sysfs_edges = lambda node: None
+        self.assertTrue(manager.refresh(), manager.last_error)
+        self.assertEqual(len(manager.storage_nodes), 5)
+        self.assertEqual(manager.mounts, [])
+
+    def test_lsblk_malformed_output_preserves_last_good_snapshot(self):
+        calls = {"count": 0}
+        def runner(args, **kwargs):
+            if args[0] == "lsblk":
+                calls["count"] += 1
+                if calls["count"] == 1:
+                    return subprocess.CompletedProcess(args, 0, json.dumps(fixture_lsblk()), "")
+                return subprocess.CompletedProcess(args, 0, "{broken", "")
+            if args[0] in {"blkid", "findmnt"}:
+                return subprocess.CompletedProcess(args, 1, "", "not available")
+            raise AssertionError(args)
+        manager = DeviceManager(runner=runner)
+        manager._read_sysfs_edges = lambda node: None
+        self.assertTrue(manager.refresh())
+        old_ids = set(manager.storage_nodes)
+        self.assertFalse(manager.refresh())
+        self.assertTrue(manager.last_error)
+        self.assertEqual(set(manager.storage_nodes), old_ids)
+
+    def test_lsblk_retries_with_compatibility_column_set(self):
+        calls = []
+        def runner(args, **kwargs):
+            calls.append(args)
+            if args[0] == "lsblk" and len(calls) == 1:
+                return subprocess.CompletedProcess(args, 1, "", "unknown column FSSIZE")
+            if args[0] == "lsblk":
+                return subprocess.CompletedProcess(args, 0, json.dumps({"blockdevices": []}), "")
+            return subprocess.CompletedProcess(args, 1, "", "optional")
+        manager = DeviceManager(runner=runner)
+        self.assertTrue(manager.refresh())
+        lsblk_calls = [call for call in calls if call[0] == "lsblk"]
+        self.assertEqual(len(lsblk_calls), 2)
+        self.assertIn("MOUNTPOINT", lsblk_calls[1][-1])
+
+    def test_mount_namespace_source_can_be_uuid(self):
+        data = {"filesystems": [{
+            "source": "UUID=fs-root", "sources": ["UUID=fs-root"],
+            "fstype": "ext4", "target": "/mnt/root",
+        }]}
+        manager = self.manager(findmnt=data)
+        self.assertTrue(manager.refresh())
+        root = next(n for n in manager.storage_nodes.values() if n.name == "sda1")
+        self.assertIn("/mnt/root", root.mount_points)
+
+    def test_sysfs_relationships_are_retained(self):
+        manager = DeviceManager(runner=lambda *a, **k: None)
+        node = StorageNode(id="253:0", name="dm-0", kernel_name="dm-0")
+        def listdir(path):
+            if path.endswith("/slaves"): return ["sda2"]
+            if path.endswith("/holders"): return ["dm-1"]
+            return []
+        with patch("disk_view.disk_utils.os.listdir", side_effect=listdir):
+            manager._read_sysfs_edges(node)
+        self.assertEqual(node.backing_devices, ["sda2"])
+        self.assertEqual(node.holders, ["dm-1"])
+
+
+if __name__ == "__main__":
+    unittest.main()
