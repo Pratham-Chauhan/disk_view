@@ -64,7 +64,7 @@ Planned work includes:
 - On-demand directory usage analysis to find where filesystem space is being consumed.
 - Carefully guarded storage operations with explicit confirmation and verified outcomes.
 
-See the [development roadmap](increments/ROADMAP.md) and [increment plans](increments/README.md) for the delivery sequence, milestones, sprint scopes, and acceptance criteria. The immediate priority is correctness and reliability; planned capabilities should not be mistaken for features already implemented.
+See the [development roadmap](increments/ROADMAP.md) and [increment plans](increments/README.md) for the delivery sequence, milestones, sprint scopes, and acceptance criteria. The baseline correctness increment is complete; the next planned stage is a more faithful model of the Linux storage stack. Planned capabilities should not be mistaken for features already implemented.
 
 ## Installation
 
