@@ -54,6 +54,11 @@ class DeviceManagerTests(unittest.TestCase):
         manager = DeviceManager(disk_info=object(), runner=Runner())
         self.assertEqual(manager._mount_targets("/dev/sda1"), ["/mnt/a", "/mnt/b"])
 
+
+    def test_mount_paths_decode_kernel_octal_escapes(self):
+        self.assertEqual(DeviceManager._decode_mount_path(r"/mnt/My\\040Drive"), "/mnt/My Drive")
+        self.assertEqual(DeviceManager._decode_mount_path(r"/mnt/a\\134b"), r"/mnt/a\\b")
+
     def test_mount_target_missing_command_is_nonfatal(self):
         def runner(*args, **kwargs):
             raise FileNotFoundError("findmnt")
