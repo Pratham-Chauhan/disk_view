@@ -196,6 +196,7 @@ class StructuredInventoryTests(unittest.TestCase):
         self.assertTrue(manager.refresh())
         root = next(n for n in manager.storage_nodes.values() if n.name == "sda1")
         self.assertIn("/mnt/root", root.mount_points)
+        self.assertEqual(manager.mounts[0].uuid, "fs-root")
 
 
     def test_shared_filesystem_uuid_aggregates_multiple_block_sources(self):
