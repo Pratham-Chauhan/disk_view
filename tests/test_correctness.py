@@ -1,4 +1,5 @@
 import json
+from concurrent.futures import Future
 import subprocess
 import sys
 import threading
@@ -319,6 +320,34 @@ class StorageConsoleTests(unittest.IsolatedAsyncioTestCase):
                 detail_text = str(app.query_one("#details").render())
                 self.assertIn("FILESYSTEM USED", detail_text)
                 self.assertIn("MOUNTED", detail_text.upper())
+        finally:
+            manager._storage_nodes, manager._roots, manager._mounts, manager._health_cache = originals
+
+
+    async def test_health_is_requested_only_on_explicit_keypress(self):
+        manager = disk_tui.device_manager
+        originals = (manager._storage_nodes, manager._roots, manager._mounts, manager._health_cache)
+        disk = StorageNode(id="dev:8:0", name="sda", path="/dev/sda",
+                           node_type="disk", size=1000)
+        manager._storage_nodes = {disk.id: disk}
+        manager._roots = [disk.id]
+        manager._mounts = []
+        manager._health_cache = {}
+        future = Future()
+        future.set_result(DeviceHealth(
+            device_id=disk.id, path=disk.path, device_class="disk",
+            source="smartctl", status="warning",
+        ))
+        try:
+            with patch.object(manager, "request_health", return_value=future) as request:
+                app = disk_tui.DiskTuiApp()
+                async with app.run_test() as pilot:
+                    await pilot.pause()
+                    request.assert_not_called()
+                    await pilot.press("H")
+                    await pilot.pause(0.2)
+                    request.assert_called_once_with(disk.id)
+                    self.assertIn("WARNING", str(app.query_one("#health").render()).upper())
         finally:
             manager._storage_nodes, manager._roots, manager._mounts, manager._health_cache = originals
 
