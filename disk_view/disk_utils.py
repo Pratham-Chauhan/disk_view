@@ -208,6 +208,9 @@ class DeviceManager:
                     continue
                 self._set_capability("findmnt", True)
                 data = json.loads(result.stdout or "{}")
+                entries = data.get("filesystems")
+                if not isinstance(entries, list):
+                    raise ValueError("findmnt JSON has no filesystems array")
                 mounts = []
                 def visit(entries):
                     for item in entries:
@@ -225,7 +228,7 @@ class DeviceManager:
                                 uuid=(source[5:] if source.startswith("UUID=") else ""),
                             ))
                         visit(item.get("children") or [])
-                visit(data.get("filesystems") or [])
+                visit(entries)
                 return mounts
             except (OSError, subprocess.SubprocessError, ValueError, TypeError):
                 continue
