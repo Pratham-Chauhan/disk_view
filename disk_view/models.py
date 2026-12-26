@@ -18,6 +18,7 @@ class FilesystemInfo(BaseModel):
     """Filesystem identity and capacity, independent of its backing block node."""
     identity: str
     source: str = ""
+    sources: list[str] = Field(default_factory=list)
     filesystem_type: str = "unknown"
     version: str = ""
     label: str = ""
@@ -124,6 +125,8 @@ class PartitionInfo(BaseModel):
     free_size_str: str = "N/A"
     node_id: str = ""
     parent_id: Optional[str] = None
+    backing_devices: list[str] = Field(default_factory=list)
+    holders: list[str] = Field(default_factory=list)
     node_type: str = "part"
     partition_uuid: str = ""
     partition_type: str = ""
