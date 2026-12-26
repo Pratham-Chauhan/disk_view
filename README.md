@@ -51,16 +51,12 @@ Better visibility is a modest but meaningful contribution to better computing: i
 - **Detailed storage inspection** — inspect identity, parent/backing relationships, transport, filesystem type/version, labels, UUIDs, mount targets and capacity semantics.
 - **Optional device health** — request SMART or NVMe telemetry on demand for a selected physical disk; health is distinct from filesystem utilisation.
 - **Mount and unmount** — invoke basic mount and unmount operations for selected partitions.
-- **Usage display toggle** — switch the partition summary between used-space and free-space views.
-- **Partition filtering** — cycle through visibility modes to reduce clutter from smaller partitions.
-- **Responsive layout** — adjust the partition grid to the available terminal width.
+- **Responsive layout** — the topology and detail panes adapt between side-by-side and stacked arrangements as terminal width changes.
 
 ### On the roadmap
 
 The correctness, structured-inventory and storage-console foundations are implemented. Planned work includes:
 
-- A more comprehensive TUI overview and topology explorer.
-- Optional SMART and NVMe health indicators in the interface.
 - On-demand directory usage analysis to find where filesystem space is being consumed.
 - Carefully guarded storage operations with explicit confirmation and verified outcomes.
 
@@ -139,7 +135,7 @@ disk-view
 | `i` | Focus the selected-node details panel |
 | `q` | Quit |
 
-The exact set of visible partitions depends on the devices and filesystems detected by the host system.
+The topology reflects the devices and filesystems detected by the host system. Search and sorting change only the displayed view, not the underlying inventory.
 
 ## Safety and operational notes
 
