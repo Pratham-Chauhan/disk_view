@@ -313,7 +313,7 @@ class StorageConsoleTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(tree.root.children[0].data, disk.id)
                 self.assertEqual(tree.root.children[0].children[0].data, part.id)
                 self.assertEqual(app.selected_node_id, disk.id)
-                tree.select_node(tree.root.children[0].children[0])
+                tree.move_cursor(tree.root.children[0].children[0])
                 await pilot.pause()
                 self.assertEqual(app.selected_node_id, part.id)
                 detail_text = str(app.query_one("#details").render())
