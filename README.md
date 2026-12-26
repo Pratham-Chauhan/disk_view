@@ -47,7 +47,7 @@ Better visibility is a modest but meaningful contribution to better computing: i
 - **Hierarchical topology explorer** — navigate disks, partitions, mapper layers and other block nodes while retaining parent/child context.
 - **Filesystem capacity indicators** — see filesystem size, used capacity, available-to-user capacity and utilisation where the host exposes those measurements.
 - **Keyboard-first navigation** — move through the topology using Vim-style keys or the arrow keys.
-- **Search and sorting** — filter by device name, path, filesystem, UUID, model or mount point; sort by name, capacity or mount point.
+- **Search and sorting** — filter by device name, path, filesystem, UUID, model or mount point; sort by name, capacity, mount point, filesystem type or health status.
 - **Detailed storage inspection** — inspect identity, parent/backing relationships, transport, filesystem type/version, labels, UUIDs, mount targets and capacity semantics.
 - **Optional device health** — request SMART or NVMe telemetry on demand for a selected physical disk; health is distinct from filesystem utilisation.
 - **Mount and unmount** — invoke basic mount and unmount operations for selected partitions.
