@@ -6,11 +6,13 @@ supplies filesystem signatures/identifiers, and findmnt supplies mount instances
 import json
 import os
 import re
+import shutil
 import subprocess
+from concurrent.futures import Future, ThreadPoolExecutor
 from typing import Dict, List, Optional, Tuple
 
 from .models import (
-    BlockDevice, FilesystemInfo, MountInstance, PartitionInfo, StorageNode,
+    BlockDevice, DeviceHealth, FilesystemInfo, HealthMetric, MountInstance, PartitionInfo, StorageNode,
 )
 
 BLOCK_SIZE = 512  # Retained solely for the legacy diskinfo adapter.
@@ -38,6 +40,8 @@ class DeviceManager:
         self._filesystems: List[FilesystemInfo] = []
         self._mounts: List[MountInstance] = []
         self._last_error: Optional[str] = None
+        self._health_cache: Dict[str, DeviceHealth] = {}
+        self._health_executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="disk-view-health")
 
     @property
     def block_devices(self): return self._block_devices
@@ -123,12 +127,17 @@ class DeviceManager:
 
     def _read_lsblk(self):
         errors = []
-        for columns in (self.LSBLK_COLUMNS, self.LSBLK_FALLBACK_COLUMNS):
+        attempts = [
+            (self.LSBLK_COLUMNS, True),
+            (self.LSBLK_FALLBACK_COLUMNS, True),
+            (self.LSBLK_FALLBACK_COLUMNS, False),
+        ]
+        for columns, merge in attempts:
             try:
-                result = self._run_readonly([
-                    "lsblk", "--json", "--bytes", "--all", "--tree", "--merge",
-                    "--output", columns,
-                ])
+                command = ["lsblk", "--json", "--bytes", "--all", "--tree"]
+                if merge:
+                    command.append("--merge")
+                result = self._run_readonly(command + ["--output", columns])
                 if result.returncode == 0:
                     payload = json.loads(result.stdout or "{}")
                     if not isinstance(payload.get("blockdevices", []), list):
@@ -359,7 +368,7 @@ class DeviceManager:
             parent_id=node.parent_id, node_type=node.node_type,
             partition_uuid=node.partition_uuid, partition_type=node.partition_type,
             filesystem_version=node.filesystem_version, vendor=node.vendor,
-            model=node.model, transport=node.transport, major_minor=node.major_minor,
+            model=node.model, serial=node.serial, transport=node.transport, major_minor=node.major_minor,
         )
 
     def _refresh_structured(self):
@@ -471,6 +480,115 @@ class DeviceManager:
         if isinstance(error, subprocess.TimeoutExpired):
             return f"Command timed out: {error.cmd}"
         return str(error)
+
+
+    @staticmethod
+    def _health_metric(name, value, unit="", meaning="", source=""):
+        return HealthMetric(name=name, value=value, unit=unit, meaning=meaning, source=source)
+
+    def collect_health(self, node_id: str) -> DeviceHealth:
+        """Collect optional read-only health data; never called by inventory refresh."""
+        node = self._storage_nodes.get(node_id)
+        if node is None:
+            raise KeyError(f"Unknown storage node: {node_id}")
+        device_class = "nvme" if node.transport.lower() == "nvme" or node.name.lower().startswith("nvme") else "ata-or-other"
+        if device_class == "nvme" and shutil.which("nvme"):
+            try:
+                result = self._run_readonly(
+                    ["nvme", "smart-log", node.path, "--output-format=json"], timeout=5)
+                payload = json.loads(result.stdout or "{}")
+                if result.returncode == 0:
+                    metrics = []
+                    definitions = [
+                        ("critical_warning", "bitfield", "NVMe critical warning flags"),
+                        ("temperature", "kelvin", "Controller temperature as reported by NVMe"),
+                        ("available_spare", "%", "Remaining spare capacity"),
+                        ("available_spare_threshold", "%", "Spare capacity warning threshold"),
+                        ("percentage_used", "%", "Estimated endurance consumed; not filesystem usage"),
+                        ("media_errors", "count", "Uncorrectable media/data integrity errors"),
+                        ("num_err_log_entries", "count", "NVMe error information log entries"),
+                        ("power_on_hours", "hours", "Accumulated controller power-on time"),
+                        ("unsafe_shutdowns", "count", "Unexpected power-loss shutdowns"),
+                        ("data_units_written", "data units", "Host data units written"),
+                    ]
+                    for key, unit, meaning in definitions:
+                        value = payload.get(key)
+                        if value is not None:
+                            metrics.append(self._health_metric(key, value, unit, meaning, "nvme-cli"))
+                    warning = int(payload.get("critical_warning") or 0) != 0
+                    spare = payload.get("available_spare")
+                    threshold = payload.get("available_spare_threshold")
+                    if spare is not None and threshold is not None and float(spare) < float(threshold):
+                        warning = True
+                    health = DeviceHealth(
+                        device_id=node.id, path=node.path, device_class=device_class,
+                        source="nvme-cli", status=("warning" if warning else "healthy") if metrics else "unknown",
+                        metrics=metrics,
+                    )
+                    self._health_cache[node.id] = health
+                    return health
+            except (OSError, subprocess.SubprocessError, ValueError, TypeError):
+                pass
+
+        if shutil.which("smartctl"):
+            try:
+                result = self._run_readonly(["smartctl", "--json", "-a", node.path], timeout=5)
+                payload = json.loads(result.stdout or "{}")
+                if payload:
+                    metrics = []
+                    smart_status = payload.get("smart_status", {}).get("passed")
+                    temperature = payload.get("temperature", {}).get("current")
+                    if temperature is not None:
+                        metrics.append(self._health_metric(
+                            "temperature", temperature, "°C", "Current device temperature", "smartctl"))
+                    power = payload.get("power_on_time", {}).get("hours")
+                    if power is not None:
+                        metrics.append(self._health_metric(
+                            "power_on_hours", power, "hours", "Accumulated power-on time", "smartctl"))
+                    for attribute in payload.get("ata_smart_attributes", {}).get("table", []):
+                        name = attribute.get("name")
+                        raw = attribute.get("raw", {}).get("value")
+                        if name and raw is not None:
+                            metrics.append(self._health_metric(
+                                str(name), raw, "", "Raw ATA SMART attribute value", "smartctl"))
+                    nvme_log = payload.get("nvme_smart_health_information_log")
+                    if isinstance(nvme_log, dict):
+                        for key, value in nvme_log.items():
+                            if isinstance(value, (str, int, float, bool)):
+                                metrics.append(self._health_metric(
+                                    key, value, "", "NVMe health-log field", "smartctl"))
+                    status = "healthy" if smart_status is True else (
+                        "failed" if smart_status is False else "unknown")
+                    if result.returncode not in (0, 2) and not metrics:
+                        status = "unavailable"
+                    health = DeviceHealth(
+                        device_id=node.id, path=node.path, device_class=device_class,
+                        source="smartctl", status=status, metrics=metrics,
+                        error="" if metrics or smart_status is not None else "SMART data unavailable",
+                    )
+                    self._health_cache[node.id] = health
+                    return health
+            except (OSError, subprocess.SubprocessError, ValueError, TypeError):
+                pass
+
+        health = DeviceHealth(
+            device_id=node.id, path=node.path, device_class=device_class,
+            source="none", status="unavailable",
+            error="No supported read-only health utility or accessible health data.",
+        )
+        self._health_cache[node.id] = health
+        return health
+
+    def request_health(self, node_id: str) -> Future:
+        """Schedule opt-in health enrichment away from the Textual UI thread."""
+        return self._health_executor.submit(self.collect_health, node_id)
+
+    def shutdown_health_workers(self):
+        self._health_executor.shutdown(wait=False, cancel_futures=True)
+
+    @property
+    def health_cache(self):
+        return dict(self._health_cache)
 
     def _run_privileged(self, args):
         return self._runner(["sudo", *args], capture_output=True, text=True, timeout=15, check=True)
