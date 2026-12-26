@@ -285,7 +285,7 @@ class DiskTuiApp(App):
         return self.query_one(f"#p_{self.b_idx}_{self.p_idx}", PartBox)
 
     def part_exist(self, b_idx: int, p_idx: int) -> bool:
-        return self.query_one_optional(f"#p_{b_idx}_{p_idx}", PartBox)
+        return next(iter(self.query(f"#p_{b_idx}_{p_idx}")), None)
 
     def action_move_lr(self, dir_):
         """Move selection Left/Right within the current block device."""
@@ -365,7 +365,7 @@ class DiskTuiApp(App):
         self.b_idx = new_b_idx
         self.p_idx = new_p_idx
 
-        target = self.query_one_optional(f"#p_{self.b_idx}_{self.p_idx}", PartBox)
+        target = next(iter(self.query(f"#p_{self.b_idx}_{self.p_idx}")), None)
         if target is None:
             return
         target.add_class("selected")
