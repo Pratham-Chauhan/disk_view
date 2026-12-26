@@ -29,7 +29,7 @@ def collect_kernel_diagnostics(runner=subprocess.run) -> tuple[str, str]:
     """Return recent kernel warnings/errors without requesting elevated access."""
     try:
         result = runner(
-            ["journalctl", "--kernel", "--no-pager", "--lines=80", "--output=short-iso"],
+            ["journalctl", "--kernel", "--priority=warning", "--no-pager", "--lines=80", "--output=short-iso"],
             capture_output=True, text=True, timeout=8, check=False,
         )
         if result.returncode == 0 and result.stdout.strip():
