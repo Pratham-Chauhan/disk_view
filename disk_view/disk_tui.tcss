@@ -102,3 +102,54 @@ Tree > .tree--cursor {
     background: #282519;
     color: #d8cfad;
 }
+
+
+#operation-dialog {
+    width: 76;
+    max-width: 90%;
+    height: auto;
+    max-height: 80%;
+    border: round #c08a45;
+    background: #101e2a;
+    padding: 1 2;
+    align: center middle;
+}
+
+#operation-title {
+    height: auto;
+    text-style: bold;
+    color: #f0c98e;
+    padding-bottom: 1;
+}
+
+#operation-details {
+    height: auto;
+    max-height: 16;
+    overflow-y: auto;
+    color: #d5e5f3;
+    padding-bottom: 1;
+}
+
+#operation-buttons {
+    height: 3;
+    align-horizontal: right;
+}
+
+#diagnostics-title {
+    height: 3;
+    padding: 1 2;
+    background: #13283a;
+    color: #f0c98e;
+    text-style: bold;
+}
+
+#diagnostics-scroll {
+    height: 1fr;
+    padding: 1 2;
+}
+
+#diagnostics-content {
+    width: 1fr;
+    height: auto;
+    color: #d5e5f3;
+}
