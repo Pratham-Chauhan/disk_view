@@ -7,6 +7,7 @@ from unittest.mock import patch
 from pathlib import Path
 
 from disk_view.usage import scan_directory
+from disk_view.usage_tui import UsageScreen
 
 
 class UsageScannerTests(unittest.TestCase):
@@ -81,6 +82,14 @@ class UsageScannerTests(unittest.TestCase):
             (self.root / str(index)).touch()
         result = scan_directory(self.root, mount_points=set(), max_entries=2)
         self.assertTrue(result.truncated)
+
+    def test_worker_uses_the_cancellation_event_captured_for_its_scan(self):
+        screen = UsageScreen("/tmp")
+        worker_event = threading.Event()
+        screen._cancel_event = threading.Event()
+        with patch("disk_view.usage_tui.scan_directory") as scanner:
+            screen._scan("/tmp", worker_event)
+        self.assertIs(scanner.call_args.kwargs["cancel_event"], worker_event)
 
     def test_missing_root_is_reported(self):
         with self.assertRaises(FileNotFoundError):
