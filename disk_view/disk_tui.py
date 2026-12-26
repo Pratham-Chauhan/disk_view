@@ -98,6 +98,8 @@ class DiskTuiApp(App):
         self._update_overview()
         self._rebuild_topology()
         self.query_one("#topology", Tree).focus()
+        if not device_manager.storage_nodes:
+            self.action_refresh()
 
     def _matches(self, node, query):
         if not query:
