@@ -13,8 +13,8 @@ authors = [
 ]
 
 dependencies = [
-    "textual>=8.2",
-    "pydantic>=2.12",
+    "textual>=8.2,<9",
+    "pydantic>=2.12,<3",
 ]
 
 [project.scripts]
