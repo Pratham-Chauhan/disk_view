@@ -181,6 +181,41 @@ class StructuredInventoryTests(unittest.TestCase):
         root = next(n for n in manager.storage_nodes.values() if n.name == "sda1")
         self.assertIn("/mnt/root", root.mount_points)
 
+
+    def test_shared_filesystem_uuid_aggregates_multiple_block_sources(self):
+        payload = {
+            "blockdevices": [
+                {"name": "sda", "path": "/dev/sda", "type": "disk", "size": 1000,
+                 "maj:min": "8:0", "children": [
+                    {"name": "sda1", "path": "/dev/sda1", "type": "part",
+                     "pkname": "sda", "size": 500, "maj:min": "8:1",
+                     "fstype": "btrfs", "uuid": "shared-fs"}]},
+                {"name": "sdb", "path": "/dev/sdb", "type": "disk", "size": 1000,
+                 "maj:min": "8:16", "children": [
+                    {"name": "sdb1", "path": "/dev/sdb1", "type": "part",
+                     "pkname": "sdb", "size": 500, "maj:min": "8:17",
+                     "fstype": "btrfs", "uuid": "shared-fs"}]},
+            ]
+        }
+        manager = self.manager(lsblk=payload, findmnt={"filesystems": []}, blkid="")
+        self.assertTrue(manager.refresh())
+        filesystem = next(fs for fs in manager.filesystems if fs.uuid == "shared-fs")
+        self.assertEqual(set(filesystem.sources), {"/dev/sda1", "/dev/sdb1"})
+
+    def test_multiple_mount_instances_are_retained_for_one_source(self):
+        mounts = {"filesystems": [
+            {"source": "/dev/sda1", "sources": ["/dev/sda1"],
+             "fstype": "ext4", "target": "/"},
+            {"source": "/dev/sda1", "sources": ["/dev/sda1"],
+             "fstype": "ext4", "target": "/mnt/root-view"},
+        ]}
+        manager = self.manager(findmnt=mounts)
+        self.assertTrue(manager.refresh())
+        node = next(n for n in manager.storage_nodes.values() if n.name == "sda1")
+        self.assertEqual(set(node.mount_points), {"/", "/mnt/root-view"})
+        filesystem = next(fs for fs in manager.filesystems if fs.uuid == "fs-root")
+        self.assertEqual(set(filesystem.mount_targets), {"/", "/mnt/root-view"})
+
     def test_sysfs_relationships_are_retained(self):
         manager = DeviceManager(runner=lambda *a, **k: None)
         node = StorageNode(id="253:0", name="dm-0", kernel_name="dm-0")
