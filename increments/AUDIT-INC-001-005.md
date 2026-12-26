@@ -2,38 +2,39 @@
 
 **Audit date:** 2026-12-26  
 **Repository:** `zharia/disk_view`  
-**Audited baseline:** `master` at `542844da6acfb509ba60925cc3a91a950443fbd6`  
-**Latest baseline CI:** [run 51924711063](https://github.com/zharia/disk_view/actions/runs/51924711063) — passed on Python 3.10, 3.11, 3.12 and 3.13; 66 tests per matrix job.
+**Original audited baseline:** `542844da6acfb509ba60925cc3a91a950443fbd6`  
+**Hardened implementation baseline:** `a614071a05c665bab0f1c2a070722738c830477d`  
+**Verification CI:** [run 51926773396](https://github.com/zharia/disk_view/actions/runs/51926773396) — all jobs passed on Python 3.10, 3.11, 3.12 and 3.13; 86 tests per matrix job, Ruff checks, and wheel/sdist build plus wheel import smoke test.
 
 ## 1. Executive assessment
 
 INC-001 through INC-005 have each been delivered and their recorded milestone gates passed. The implementation has a sound overall direction: structured Linux inventory, explicit storage-layer relationships, separation of filesystem and block-device measurements, read-only discovery, opt-in health inspection, asynchronous TUI operations, and confirmation gates around state-changing actions.
 
-**Audit verdict: conditionally satisfactory; further hardening is required before describing the complete product as fully reliable.**
+**Post-remediation verdict: all seven identified findings are resolved in code or documentation and have regression evidence.** The hardened baseline passes the full Python matrix, selected Ruff checks, and distribution build/import checks. This is a strong automated assurance result, not a claim of physical-device certification.
 
 The CI result is valid evidence that the declared suite passes on the four tested Python versions, including the new regression cases. It is not evidence that mount, unmount or device power-off has been exercised against real hardware; those mutation boundaries are deliberately mocked.
 
 The audit distinguishes:
 - **Delivered:** the feature exists and its stated milestone/CI evidence is recorded.
 - **Verified:** a specific property is exercised by an automated test or observed CI result.
-- **Open finding:** code or test coverage needs correction before the relevant reliability claim is closed.
+- **Resolved:** the identified defect has been corrected and the relevant regression evidence passes.
 - **Environment limitation:** a behaviour intentionally not exercised against live host storage.
 
 ## 2. Increment-by-increment assessment
 
 | Increment | Assessment | Principal observations |
 |---|---|---|
-| INC-001 — Correctness and reliability | **Delivered; broadly sound** | Capacity bases, empty inventory, refresh reconciliation, mount-state verification and subprocess failure handling have meaningful regression coverage. Invalid/inconsistent measurements still need explicit treatment rather than clamping. |
+| INC-001 — Correctness and reliability | **Delivered; broadly sound** | Capacity bases, empty inventory, refresh reconciliation, mount-state verification and subprocess failure handling have meaningful regression coverage. Contradictory measurements are now flagged and derived values suppressed. |
 | INC-002 — Storage topology and intelligence | **Delivered; hardened** | Structured `lsblk` inventory, `findmnt` mount instances, `blkid` enrichment, unknown-type retention, major:minor identity and sysfs graph edges are represented. Power-off fails closed when relationship discovery is incomplete or an edge is unresolved. The model remains a snapshot of the current mount namespace, not a complete storage-management model. |
 | INC-003 — TUI interaction and overview | **Delivered; broadly sound** | The interface has a topology explorer, details, search/sort, responsive layout and background refresh/health work. The recorded tests cover core navigation and empty states, but terminal-size and focus behaviour deserve broader automated coverage. |
-| INC-004 — Filesystem usage analysis | **Delivered; hardening required** | The scanner distinguishes apparent and allocated bytes, avoids intentional symlink traversal, skips known nested mounts, de-duplicates hard links, and supports bounded/cancellable scans. Path-based traversal remains vulnerable to concurrent path replacement; several claimed error cases are not directly tested. |
-| INC-005 — Advanced and safe operations | **Delivered; safety findings open** | Confirmation and post-operation reconciliation are present. Mount-target collision protection and stronger eject precondition checks are needed. The current tests do not adequately cover these edge cases. |
+| INC-004 — Filesystem usage analysis | **Delivered; hardened** | The scanner uses descriptor-relative, no-follow traversal, verifies opened directory identity and mount IDs, skips nested mounts, de-duplicates hard links, and supports per-worker cancellation. Permission, disappearing-entry and symlink-replacement cases are tested. |
+| INC-005 — Advanced and safe operations | **Delivered; hardened** | Mounting rejects unsafe targets after fresh identity/mount-state validation. Eject requires complete fresh inventory and traverses child, holder and backing-device edges. The relevant collision, incomplete-graph and stale-state cases are tested. |
 
 ## 3. Findings
 
 The following findings describe the original audited baseline. Their remediation and closure evidence are recorded in section 6.
 
-### AUD-001 — Mount can obscure data in an existing target directory
+### AUD-001 — Mount can obscure data in an existing target directory — RESOLVED
 
 **Severity:** High  
 **Affected:** INC-001, INC-005  
@@ -48,7 +49,7 @@ The following findings describe the original audited baseline. Their remediation
 - Permit a missing target or an existing empty directory only.
 - Add tests for each rejection path and for a safe empty target.
 
-### AUD-002 — Eject preconditions do not traverse the complete storage graph
+### AUD-002 — Eject preconditions do not traverse the complete storage graph — RESOLVED
 
 **Severity:** High  
 **Affected:** INC-002, INC-005  
@@ -64,7 +65,7 @@ The following findings describe the original audited baseline. Their remediation
 
 A residual race remains possible if another process mounts a filesystem after the final check. The operation should minimise and document that race; userspace cannot make the host mount namespace immutable.
 
-### AUD-003 — Directory scanning is not race-resistant against concurrent path replacement
+### AUD-003 — Directory scanning is not race-resistant against concurrent path replacement — RESOLVED
 
 **Severity:** Medium  
 **Affected:** INC-004  
@@ -79,7 +80,7 @@ A residual race remains possible if another process mounts a filesystem after th
 - Add deterministic race-oriented tests around directory replacement and mount-boundary changes.
 - Until then, document the scanner as best-effort safe against ordinary symlink traversal, not race-proof against hostile concurrent filesystem mutation.
 
-### AUD-004 — Rescan cancellation state is shared through a mutable instance attribute
+### AUD-004 — Rescan cancellation state is shared through a mutable instance attribute — RESOLVED
 
 **Severity:** Medium  
 **Affected:** INC-004  
@@ -93,7 +94,7 @@ A residual race remains possible if another process mounts a filesystem after th
 - Ignore stale completion/progress events by scan identity.
 - Add a test that forces the old worker to start after a rescan has been requested and proves it cannot continue as an uncancelled duplicate.
 
-### AUD-005 — Impossible capacity measurements can be converted into plausible values
+### AUD-005 — Impossible capacity measurements can be converted into plausible values — RESOLVED
 
 **Severity:** Medium  
 **Affected:** INC-001, INC-002, INC-003  
@@ -107,7 +108,7 @@ A residual race remains possible if another process mounts a filesystem after th
 - Add tests for negative, over-total and mutually inconsistent values.
 - Preserve valid zero-capacity handling without division by zero.
 
-### AUD-006 — Regression claims exceed the direct coverage visible in the suite
+### AUD-006 — Regression claims exceed the direct coverage visible in the suite — RESOLVED
 
 **Severity:** Medium  
 **Affected:** INC-001, INC-004, INC-005  
@@ -117,7 +118,7 @@ A residual race remains possible if another process mounts a filesystem after th
 
 **Required closure:** Add the specific tests listed under AUD-001 through AUD-005 and revise each increment's verification record to distinguish tested behaviour from reasoned but untested behaviour.
 
-### AUD-007 — Documentation and verification references had drifted
+### AUD-007 — Documentation and verification references had drifted — RESOLVED
 
 **Severity:** Low  
 **Affected:** README, increment tracker, roadmap and INC-001/003/005 records  
