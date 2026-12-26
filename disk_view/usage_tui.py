@@ -51,18 +51,28 @@ class UsageScreen(Screen):
         self._start_scan()
 
     def _start_scan(self):
-        self._cancel_event = threading.Event()
+        previous_event = self._cancel_event
+        previous_event.set()
+        if self._scan_worker is not None and not self._scan_worker.is_finished:
+            self._scan_worker.cancel()
+        scan_event = threading.Event()
+        self._cancel_event = scan_event
         self.query_one("#usage-status", Static).update("Scanning…  Press C to cancel.")
-        self._scan_worker = self.run_worker(self._scan, thread=True, exclusive=True)
+        self._scan_worker = self.run_worker(
+            lambda: self._scan(self.mount_path, scan_event),
+            thread=True, exclusive=True,
+        )
 
-    def _scan(self):
+    def _scan(self, mount_path, scan_event):
         return scan_directory(
-            self.mount_path, cancel_event=self._cancel_event, max_entries=50000,
+            mount_path, cancel_event=scan_event, max_entries=50000,
             progress_callback=self._report_progress,
         )
 
     def on_unmount(self):
         self._cancel_event.set()
+        if self._scan_worker is not None and not self._scan_worker.is_finished:
+            self._scan_worker.cancel()
 
     def _report_progress(self, files, directories):
         try:
