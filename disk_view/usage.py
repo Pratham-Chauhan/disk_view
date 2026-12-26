@@ -95,11 +95,13 @@ def scan_directory(
     scanned_dirs = 0
     entries_seen = 0
     truncated = False
+    cancelled = False
 
     def walk(path: str, name: str) -> UsageEntry:
-        nonlocal scanned_files, scanned_dirs, entries_seen, truncated
+        nonlocal scanned_files, scanned_dirs, entries_seen, truncated, cancelled
         if cancel_event.is_set():
-            raise ScanCancelled()
+            cancelled = True
+            return UsageEntry(name=name, path=path, is_directory=True)
         directory = UsageEntry(name=name, path=path, is_directory=True)
         scanned_dirs += 1
         try:
@@ -111,7 +113,10 @@ def scan_directory(
 
         for item in children:
             if cancel_event.is_set():
-                raise ScanCancelled()
+                cancelled = True
+                break
+            if truncated:
+                break
             entries_seen += 1
             if entries_seen > max_entries:
                 truncated = True
@@ -169,15 +174,7 @@ def scan_directory(
         )
         return directory
 
-    try:
-        result_root = walk(root_real, os.path.basename(root_real) or root_real)
-        cancelled = False
-    except ScanCancelled:
-        result_root = UsageEntry(
-            name=os.path.basename(root_real) or root_real, path=root_real,
-            is_directory=True,
-        )
-        cancelled = True
+    result_root = walk(root_real, os.path.basename(root_real) or root_real)
     return UsageScanResult(
         root=result_root, scanned_files=scanned_files,
         scanned_directories=scanned_dirs, skipped_mounts=sorted(set(skipped)),
