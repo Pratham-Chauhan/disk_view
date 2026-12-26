@@ -55,15 +55,12 @@ Better visibility is a modest but meaningful contribution to better computing: i
 
 ### On the roadmap
 
-The baseline correctness work and structured Linux storage inventory are implemented. Disk View discovers block topology with lsblk, reconciles mount instances with findmnt, and enriches filesystem identity with blkid.
+The correctness and structured-inventory foundations are implemented. The next product stage is to make the richer storage model easier to navigate and understand.
 
 Planned work includes:
 
-- Correct filesystem capacity accounting and robust handling of unusual or empty device inventories.
-- More reliable mount-state discovery and refresh behaviour.
 - A more comprehensive TUI overview and topology explorer.
-- Optional SMART and NVMe health information.
-- A clearer storage overview and detail explorer.
+- Optional SMART and NVMe health indicators in the interface.
 - On-demand directory usage analysis to find where filesystem space is being consumed.
 - Carefully guarded storage operations with explicit confirmation and verified outcomes.
 
@@ -81,7 +78,7 @@ See the [development roadmap](increments/ROADMAP.md) and [increment plans](incre
 The application currently uses:
 
 - Linux `lsblk`, `findmnt`, and `blkid` from util-linux for read-only storage discovery.
-- Optional `smartctl` and `nvme` command-line utilities for on-demand device health data.
+- Optional `smartctl` and `nvme` command-line utilities for on-demand health data through the `DeviceManager` API; neither is required for normal inventory.
 - [Textual](https://textual.textualize.io/) for the terminal user interface.
 - [Pydantic](https://docs.pydantic.dev/) for data models.
 
@@ -150,11 +147,11 @@ Disk View is a storage inspection tool with basic mount-management functionality
 - Disk View is not currently a partition editor, formatter, filesystem repair utility, backup tool, or substitute for specialist storage administration software.
 - Always maintain independent backups of data that matters.
 
-The project roadmap prioritises accurate state reporting and safe operation. Until those improvements are implemented and verified, use established system tools for critical storage-management tasks.
+Inventory collection is read-only and does not require elevated privileges. Mount and unmount remain explicit state-changing operations; use established system tools for critical storage-management tasks.
 
 ## Development
 
-Disk View is being developed incrementally, with correctness as the first gate.
+Disk View is developed incrementally, with correctness and trustworthy inventory as completed foundations.
 
 | Increment | Focus |
 |---|---|
@@ -169,7 +166,7 @@ Each increment is divided into sprints with deliverables and testable acceptance
 - [Development plan and status](increments/README.md)
 - [Full roadmap and milestones](increments/ROADMAP.md)
 - [Completed: INC-001 — Correctness and reliability](increments/INC-001-correctness.md)  
-[Current priority: INC-002 — Storage topology and intelligence](increments/INC-002-storage-model.md)
+[Current increment: INC-002 — Storage topology and intelligence](increments/INC-002-storage-model.md)
 
 ### Running the tests
 
