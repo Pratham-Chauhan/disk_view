@@ -126,6 +126,7 @@ class PartitionInfo(BaseModel):
     free_size: Optional[int] = None
     available_size: Optional[int] = None
     free_size_str: str = "N/A"
+    capacity_issue: str = ""
     node_id: str = ""
     parent_id: Optional[str] = None
     parent_name: str = ""
@@ -144,9 +145,9 @@ class PartitionInfo(BaseModel):
     @computed_field
     @property
     def used_size(self) -> Optional[int]:
-        if self.filesystem_size is None or self.free_size is None:
+        if self.filesystem_size is None or self.free_size is None or self.capacity_warning:
             return None
-        return max(0, self.filesystem_size - self.free_size)
+        return self.filesystem_size - self.free_size
 
     @computed_field
     @property
@@ -166,6 +167,26 @@ class PartitionInfo(BaseModel):
         if not self.mount_points or not self.filesystem_size or self.free_size is None:
             return None
         return round(self.free_size / self.filesystem_size * 100, 2)
+
+    @computed_field
+    @property
+    def capacity_warning(self) -> str:
+        if self.capacity_issue:
+            return self.capacity_issue
+        total, free, available = self.filesystem_size, self.free_size, self.available_size
+        if total is not None and total < 0:
+            return "Filesystem total capacity is negative."
+        if free is not None and free < 0:
+            return "Filesystem free capacity is negative."
+        if total is not None and free is not None and free > total:
+            return "Filesystem free capacity exceeds total capacity."
+        if available is not None and available < 0:
+            return "Filesystem available capacity is negative."
+        if free is not None and available is not None and available > free:
+            return "Filesystem available capacity exceeds free capacity."
+        if total is not None and available is not None and available > total:
+            return "Filesystem available capacity exceeds total capacity."
+        return ""
 
     @property
     def is_mounted(self) -> bool:
