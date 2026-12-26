@@ -31,7 +31,7 @@ Sprint labels indicate order, not fixed calendar duration. Split oversized work 
 
 See the [roadmap](ROADMAP.md), [engineering audit](AUDIT-INC-001-005.md), and individual increment plans in this directory.
 
-**Post-delivery audit:** INC-001 through INC-005 have passed their recorded milestone gates and CI matrices. A cross-increment engineering audit has identified hardening work in mount-target safety, eject preconditions, filesystem traversal, capacity validation, and worker cancellation. Therefore, increment completion is retained as a delivery record; it is not represented as a clean bill of reliability. See the audit for severity, evidence, and closure criteria.
+**Post-delivery audit:** The cross-increment findings AUD-001 through AUD-007 have been resolved and regression-tested. The follow-up CI matrix passes 86 tests on Python 3.10–3.13, runs Ruff static checks, and builds/import-tests wheel and source distributions. Mount, unmount and power-off remain mocked in automated tests by design; no physical storage mutation is claimed. See the audit closure record for exact evidence and residual limitations.
 
 ## Working conventions
 
