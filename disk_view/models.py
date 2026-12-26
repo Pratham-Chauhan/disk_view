@@ -62,6 +62,7 @@ class StorageNode(BaseModel):
     children: list[str] = Field(default_factory=list)
     backing_devices: list[str] = Field(default_factory=list)
     holders: list[str] = Field(default_factory=list)
+    topology_complete: bool = True
     model: str = ""
     vendor: str = ""
     serial: str = ""
