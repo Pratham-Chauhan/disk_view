@@ -437,7 +437,7 @@ class DeviceManager:
             uuid=node.filesystem_uuid, signature_uuid=node.signature_uuid, disk_parent=root_name,
             size=node.size, size_str=self._human_bytes(node.size),
             filesystem_size=total, free_size=free, available_size=available,
-            free_size_str=self._human_bytes(free), capacity_warning=warning,
+            free_size_str=self._human_bytes(free), capacity_issue=warning,
             mount_points=points, mount_point=points[0] if points else "", node_id=node.id,
             parent_id=node.parent_id, parent_name=node.parent_name,
             backing_devices=node.backing_devices,
