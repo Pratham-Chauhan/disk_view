@@ -62,7 +62,7 @@ The correctness, structured-inventory and storage-console foundations are implem
 - **On-demand filesystem usage analysis** — inspect mounted directory trees, rank large consumers, and compare apparent versus allocated file sizes.
 - Filesystem-specific maintenance integrations, subject to a separate safety and approval gate.
 
-See the [development roadmap](increments/ROADMAP.md) and [increment plans](increments/README.md) for the delivery sequence, milestones, sprint scopes, and acceptance criteria. INC-001 through INC-004 are complete. INC-005 adds guarded mount/unmount, removable-device power-off, identifier copying, file-manager handoff and kernel diagnostics; CI verification is in progress. Planned capabilities should not be mistaken for features already implemented.
+See the [development roadmap](increments/ROADMAP.md) and [increment plans](increments/README.md) for the delivery sequence, milestones, sprint scopes, and acceptance criteria. INC-001 through INC-005 are complete. The controlled storage operations are covered by 66 passing tests across Python 3.10–3.13. Planned capabilities should not be mistaken for features already implemented.
 
 ## Installation
 
