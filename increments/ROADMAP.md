@@ -43,4 +43,4 @@ Delivered by INC-005. Supported operations have explicit preconditions, confirma
 
 ## Scope discipline
 
-The immediate target is INC-001. Do not begin UI redesign, directory scanning, or advanced management while correctness defects remain unresolved. INC-002 may begin only after the M0 gate passes.
+The next target is INC-002 — Storage topology and intelligence. Preserve the correctness guarantees established in M0; defer UI redesign, directory scanning, and advanced management to their planned increments.
