@@ -6,7 +6,8 @@ import unittest
 from unittest.mock import patch
 
 from disk_view.disk_utils import DeviceManager
-from disk_view.models import PartitionInfo
+from disk_view.models import PartitionInfo, StorageNode
+from textual.widgets import Input, Select, Tree
 from disk_view import disk_tui
 
 
@@ -287,6 +288,68 @@ class EmptyInventoryTuiTests(unittest.IsolatedAsyncioTestCase):
         finally:
             manager._block_devices = original_devices
             manager._partitions = original_partitions
+
+
+class StorageConsoleTests(unittest.IsolatedAsyncioTestCase):
+    async def test_overview_builds_topology_and_updates_details(self):
+        manager = disk_tui.device_manager
+        originals = (manager._storage_nodes, manager._roots, manager._mounts, manager._health_cache)
+        disk = StorageNode(id="dev:8:0", name="sda", path="/dev/sda",
+                           node_type="disk", size=1000, children=["dev:8:1"])
+        part = StorageNode(id="dev:8:1", name="sda1", path="/dev/sda1",
+                           node_type="part", size=900, parent_id="dev:8:0",
+                           parent_name="sda", filesystem_type="ext4",
+                           filesystem_size=800, filesystem_used=300,
+                           filesystem_available=450, filesystem_use_percent=37.5,
+                           mount_points=["/mnt/data"])
+        manager._storage_nodes = {disk.id: disk, part.id: part}
+        manager._roots = [disk.id]
+        manager._mounts = []
+        manager._health_cache = {}
+        try:
+            app = disk_tui.DiskTuiApp()
+            async with app.run_test() as pilot:
+                tree = app.query_one("#topology", Tree)
+                self.assertEqual(tree.root.children[0].data, disk.id)
+                self.assertEqual(tree.root.children[0].children[0].data, part.id)
+                self.assertEqual(app.selected_node_id, disk.id)
+                tree.select_node(tree.root.children[0].children[0])
+                await pilot.pause()
+                self.assertEqual(app.selected_node_id, part.id)
+                detail_text = str(app.query_one("#details").render())
+                self.assertIn("FILESYSTEM USED", detail_text)
+                self.assertIn("MOUNTED", detail_text.upper())
+        finally:
+            manager._storage_nodes, manager._roots, manager._mounts, manager._health_cache = originals
+
+    async def test_search_retains_matching_node_and_sort_is_read_only(self):
+        manager = disk_tui.device_manager
+        originals = (manager._storage_nodes, manager._roots, manager._mounts, manager._health_cache)
+        first = StorageNode(id="dev:8:0", name="sda", path="/dev/sda",
+                            node_type="disk", size=1000)
+        second = StorageNode(id="dev:8:16", name="sdb", path="/dev/sdb",
+                             node_type="disk", size=2000)
+        manager._storage_nodes = {first.id: first, second.id: second}
+        manager._roots = [first.id, second.id]
+        manager._mounts = []
+        manager._health_cache = {}
+        try:
+            app = disk_tui.DiskTuiApp()
+            async with app.run_test() as pilot:
+                sort = app.query_one("#sort", Select)
+                sort.value = "capacity"
+                await pilot.pause()
+                tree = app.query_one("#topology", Tree)
+                self.assertEqual(tree.root.children[0].data, second.id)
+                search = app.query_one("#search", Input)
+                search.value = "sda"
+                await pilot.pause()
+                self.assertEqual(app.selected_node_id, first.id)
+                self.assertEqual({child.data for child in tree.root.children}, {first.id})
+                self.assertEqual(set(manager.storage_nodes), {first.id, second.id})
+        finally:
+            manager._storage_nodes, manager._roots, manager._mounts, manager._health_cache = originals
+
 
 if __name__ == "__main__":
     unittest.main()
