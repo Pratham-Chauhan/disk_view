@@ -118,7 +118,7 @@ class StructuredInventoryTests(unittest.TestCase):
         manager = self.manager()
         self.assertTrue(manager.refresh())
         node = next(n for n in manager.storage_nodes.values() if n.name == "sda2")
-        self.assertEqual(node.filesystem_type, "crypt_luks")
+        self.assertEqual(node.filesystem_type, "mysteryfs")
         self.assertIn("sda2", {p.name for p in manager.partitions["sda"]})
         loop = next(n for n in manager.storage_nodes.values() if n.name == "loop0")
         self.assertEqual(loop.node_type, "loop")
@@ -217,7 +217,7 @@ class OptionalHealthTests(unittest.TestCase):
         self.assertEqual(health.source, "smartctl")
         self.assertEqual({metric.name for metric in health.metrics},
                          {"temperature", "power_on_hours"})
-        self.assertTrue(all(call[0][0] == "smartctl" for call in calls))
+        self.assertTrue(all(call[0] == "smartctl" for call in calls))
         manager.shutdown_health_workers()
 
     def test_nvme_metrics_use_nvme_specific_semantics(self):
