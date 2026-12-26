@@ -56,10 +56,23 @@ class UsageScreen(Screen):
         self._scan_worker = self.run_worker(self._scan, thread=True, exclusive=True)
 
     def _scan(self):
-        return scan_directory(self.mount_path, cancel_event=self._cancel_event, max_entries=50000)
+        return scan_directory(\n            self.mount_path, cancel_event=self._cancel_event, max_entries=50000,\n            progress_callback=self._report_progress,\n        )
 
     def on_unmount(self):
         self._cancel_event.set()
+\n    def _report_progress(self, files, directories):
+        try:
+            self.app.call_from_thread(self._set_progress, files, directories)
+        except RuntimeError:
+            # The screen may have been dismissed while the worker was winding down.
+            pass
+
+    def _set_progress(self, files, directories):
+        self.query_one("#usage-status", Static).update(
+            f"Scanning… {files:,} files · {directories:,} directories · "
+            "press C to cancel"
+        )
+
 
     def on_worker_state_changed(self, event):
         if event.worker is not self._scan_worker or not event.worker.is_finished:
