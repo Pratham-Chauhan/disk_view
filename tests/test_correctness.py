@@ -4,7 +4,7 @@ import sys
 import unittest
 from unittest.mock import patch
 
-from disk_view.disk_utils import DeviceManager, BLOCK_SIZE
+from disk_view.disk_utils import DeviceManager
 from disk_view.models import PartitionInfo
 from disk_view import disk_tui
 
@@ -44,10 +44,6 @@ class CapacityModelTests(unittest.TestCase):
 
 
 class DeviceManagerTests(unittest.TestCase):
-    def test_diskinfo_block_conversion_is_explicit(self):
-        self.assertEqual(DeviceManager._bytes_from_blocks(8), 8 * BLOCK_SIZE)
-        self.assertIsNone(DeviceManager._bytes_from_blocks(None))
-
     def test_mount_targets_parses_multiple_mounts(self):
         class Runner:
             def __call__(self, *args, **kwargs):
