@@ -724,7 +724,7 @@ class DeviceManager:
         ):
             return False, "The selected disk changed or disappeared during refresh; select it again."
 
-        if not self.capabilities.get("findmnt", False):
+        if not self.capabilities.get("findmnt", True):
             return False, "Cannot verify mounted filesystems because findmnt inventory is unavailable."
         if not node.topology_complete:
             return False, "Cannot verify the complete storage relationship graph; power-off was not attempted."
