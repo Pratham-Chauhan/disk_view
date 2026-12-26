@@ -10,7 +10,7 @@ import os
 import threading
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 
 class ScanCancelled(Exception):
@@ -68,6 +68,7 @@ def scan_directory(
     cancel_event: Optional[threading.Event] = None,
     mount_points: Optional[set[str]] = None,
     max_entries: int = 2_000_000,
+    progress_callback: Optional[Callable[[int, int], None]] = None,
 ) -> UsageScanResult:
     """Scan one mounted filesystem without following symlinks or crossing mounts.
 
@@ -118,6 +119,8 @@ def scan_directory(
             if truncated:
                 break
             entries_seen += 1
+            if progress_callback is not None and entries_seen % 128 == 0:
+                progress_callback(scanned_files, scanned_dirs)
             if entries_seen > max_entries:
                 truncated = True
                 return directory
@@ -175,6 +178,8 @@ def scan_directory(
         return directory
 
     result_root = walk(root_real, os.path.basename(root_real) or root_real)
+    if progress_callback is not None:
+        progress_callback(scanned_files, scanned_dirs)
     return UsageScanResult(
         root=result_root, scanned_files=scanned_files,
         scanned_directories=scanned_dirs, skipped_mounts=sorted(set(skipped)),
