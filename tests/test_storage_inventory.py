@@ -115,6 +115,45 @@ class StructuredInventoryTests(unittest.TestCase):
         self.assertTrue(any(fs.uuid == "fs-root" for fs in manager.filesystems))
 
 
+
+    def test_nvme_usb_mapper_lvm_raid_and_nested_partition_fixtures(self):
+        payload = {"blockdevices": [
+            {"name": "nvme0n1", "path": "/dev/nvme0n1", "type": "disk",
+             "tran": "nvme", "size": 2000, "maj:min": "259:0",
+             "children": [{"name": "nvme0n1p1", "path": "/dev/nvme0n1p1",
+                           "type": "part", "pkname": "nvme0n1",
+                           "size": 1000, "maj:min": "259:1"}]},
+            {"name": "sdc", "path": "/dev/sdc", "type": "disk",
+             "tran": "usb", "size": 1000, "maj:min": "8:32",
+             "children": [{"name": "sdc1", "path": "/dev/sdc1",
+                           "type": "part", "pkname": "sdc",
+                           "size": 1000, "maj:min": "8:33"}]},
+            {"name": "dm-1", "path": "/dev/dm-1", "type": "crypt",
+             "size": 800, "maj:min": "253:1"},
+            {"name": "vg0-root", "path": "/dev/mapper/vg0-root", "type": "lvm",
+             "pkname": "dm-1", "size": 700, "maj:min": "253:2"},
+            {"name": "md0", "path": "/dev/md0", "type": "raid1",
+             "size": 1500, "maj:min": "9:0"},
+        ]}
+        manager = self.manager(lsblk=payload, findmnt={"filesystems": []}, blkid="")
+        self.assertTrue(manager.refresh())
+        by_name = {node.name: node for node in manager.storage_nodes.values()}
+        self.assertEqual(by_name["nvme0n1"].transport, "nvme")
+        self.assertEqual(by_name["sdc"].transport, "usb")
+        self.assertEqual(by_name["dm-1"].node_type, "crypt")
+        self.assertEqual(by_name["vg0-root"].node_type, "lvm")
+        self.assertEqual(by_name["vg0-root"].parent_id, by_name["dm-1"].id)
+        self.assertEqual(by_name["md0"].node_type, "raid1")
+        self.assertEqual(by_name["nvme0n1p1"].parent_id, by_name["nvme0n1"].id)
+
+    def test_path_is_stable_identity_fallback_when_major_minor_is_missing(self):
+        payload = {"blockdevices": [
+            {"name": "loop7", "path": "/dev/loop7", "type": "loop", "size": 123}
+        ]}
+        manager = self.manager(lsblk=payload, findmnt={"filesystems": []}, blkid="")
+        self.assertTrue(manager.refresh())
+        self.assertIn("/dev/loop7", manager.storage_nodes)
+
     def test_unrecognised_block_node_type_is_retained(self):
         payload = {"blockdevices": [
             {"name": "future0", "path": "/dev/future0", "type": "future-layer",
