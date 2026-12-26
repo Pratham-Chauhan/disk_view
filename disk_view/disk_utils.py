@@ -498,7 +498,7 @@ class DeviceManager:
                 for field in (
                     "type", "label", "uuid", "mount_point", "mount_points",
                     "filesystem_size", "free_size", "available_size", "free_size_str",
-                    "filesystem_version", "partition_uuid", "partition_type",
+                    "filesystem_version", "partition_uuid", "partition_type", "signature_uuid",
                 ):
                     setattr(part, field, getattr(updated, field))
                 return True
