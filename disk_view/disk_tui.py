@@ -7,8 +7,10 @@ from textual.app import App, ComposeResult
 from textual.containers import Horizontal, Vertical
 from textual.widgets import Footer, Header, Input, Select, Static, Tree
 from rich.text import Text
+import os
 
 from .disk_utils import DeviceManager
+from .usage_tui import UsageScreen
 
 # One inventory snapshot is shared by the app and its worker callbacks.
 device_manager = DeviceManager()
@@ -51,6 +53,7 @@ class DiskTuiApp(App):
         ("/", "focus_search", "Search"),
         ("s", "focus_sort", "Sort"),
         ("H", "check_health", "Device health"),
+        ("u", "usage_analysis", "Filesystem usage"),
         ("m", "mount_partition", "Mount"),
         ("M", "umount_partition", "Unmount"),
         ("r", "refresh", "Refresh"),
@@ -562,6 +565,26 @@ class DiskTuiApp(App):
         self._update_overview()
         self._rebuild_topology(selected_id)
         self.notify("Storage inventory refreshed.")
+
+    def action_usage_analysis(self):
+        """Open a read-only usage scan rooted at a selected mounted filesystem."""
+        node = device_manager.storage_nodes.get(self.selected_node_id)
+        if node is None or not node.mount_points:
+            self.notify(
+                "Select a mounted filesystem node before opening usage analysis.",
+                title="Filesystem usage", severity="warning",
+            )
+            return
+        # Multiple mount instances may exist; use the first observed target and
+        # let the scanner enforce every nested mount boundary below that root.
+        mount_path = sorted(node.mount_points, key=lambda value: (value.count("/"), value))[0]
+        if not os.path.isdir(mount_path):
+            self.notify(
+                f"Mount target is no longer accessible: {mount_path}",
+                title="Filesystem usage", severity="error",
+            )
+            return
+        self.push_screen(UsageScreen(mount_path))
 
     def action_quit(self):
         self.exit()
