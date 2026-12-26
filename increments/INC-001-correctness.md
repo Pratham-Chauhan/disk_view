@@ -126,7 +126,7 @@ Make the existing application trustworthy before adding capabilities. Correct si
 ### Implemented
 
 - Filesystem capacity, free blocks, and unprivileged available bytes are distinct fields. Used bytes and percentages are derived only from filesystem total and filesystem free blocks; partition capacity is never mixed into that calculation.
-- The diskinfo API contract was checked against its published documentation: disk and partition sizes are returned in 512-byte blocks. The conversion is therefore explicit, centralised, and covered by a unit test.
+- At the time of INC-001, the diskinfo API contract was checked: its disk and partition sizes were returned in 512-byte blocks. INC-002 subsequently replaced diskinfo discovery with `lsblk --bytes`; the legacy conversion helper and dependency have now been removed.
 - Filesystem accounting uses `statvfs` at an observed mount target to obtain `f_blocks`, `f_bfree`, and `f_bavail`. If those measurements are unavailable, usage is shown as unavailable rather than fabricated.
 - Filesystem discovery no longer filters out unrecognised types. The closed `BlockDevice.type` literal was removed so unfamiliar device classes do not fail model validation.
 - Mount targets are discovered with `findmnt`; mount/unmount results are reconciled against observed state. Multiple mount targets are handled individually.
