@@ -1,6 +1,6 @@
 # INC-002 — Storage topology and intelligence
 
-**Status:** Active  
+**Status:** Implemented; final CI verification pending  
 **Depends on:** INC-001 / M0  
 **Target milestone:** M1 — Trustworthy storage inventory
 
@@ -25,9 +25,9 @@ Replace the narrow disk/partition view with a faithful, layered inventory of Lin
 ### Sprint 1 — Structured inventory source
 
 **Deliverables**
-- [ ] Structured lsblk parser.
-- [ ] Fixtures covering SATA, NVMe, USB, loop, mapper, LVM, RAID, and nested partitions.
-- [ ] Stable device identity strategy.
+- [x] Structured lsblk parser with explicit columns, byte sizes, JSON tree/merge, and compatibility fallbacks.
+- [x] Fixtures covering SATA, NVMe, USB, loop, mapper/crypt, LVM, RAID, nested partitions, and unfamiliar node/filesystem types.
+- [x] Stable major:minor identity with device-path fallback; merged duplicate nodes are deduplicated.
 
 **Acceptance criteria**
 - Nested relationships survive parsing.
@@ -37,9 +37,9 @@ Replace the narrow disk/partition view with a faithful, layered inventory of Lin
 ### Sprint 2 — Filesystem and mount reconciliation
 
 **Deliverables**
-- [ ] findmnt and blkid adapters.
-- [ ] Explicit filesystem and mount-instance records.
-- [ ] Reconciliation between block topology and mounted filesystems.
+- [x] Read-only findmnt and blkid adapters with optional-tool degradation.
+- [x] Separate FilesystemInfo and MountInstance records; multi-source filesystems and multiple mount targets are retained.
+- [x] Reconcile mount sources by device path, kernel name, or filesystem UUID.
 
 **Acceptance criteria**
 - Source device, filesystem identity, and mount target are distinct.
@@ -49,9 +49,9 @@ Replace the narrow disk/partition view with a faithful, layered inventory of Lin
 ### Sprint 3 — Optional device health
 
 **Deliverables**
-- [ ] Optional SMART/NVMe capability detection and read-only health collection.
-- [ ] Per-device-class metric definitions.
-- [ ] Non-blocking enrichment lifecycle.
+- [x] Add opt-in read-only smartctl and nvme-cli collection, scheduled through a bounded worker pool.
+- [x] Define NVMe endurance/error/temperature metrics separately from ATA SMART attributes; retain source and meaning per metric.
+- [x] Keep health out of base discovery and expose asynchronous request_health futures.
 
 **Acceptance criteria**
 - Base inventory remains available without health tools.
@@ -61,14 +61,47 @@ Replace the narrow disk/partition view with a faithful, layered inventory of Lin
 ### Sprint 4 — M1 integration and verification
 
 **Deliverables**
-- [ ] Integrate richer model with current screens.
-- [ ] Inventory fixtures and adapter tests.
-- [ ] Document supported and partially supported topology.
+- [x] Keep the current TUI compatible with layered nodes and expose node identity, parent/backing/holder edges, transport, and filesystem version in details.
+- [x] Add fixture-driven tests for parser, adapters, relationships, fallback paths, health, and mount reconciliation.
+- [x] Document Linux utility requirements, inventory semantics, optional health tools, and current UI limits.
 
 **Acceptance criteria**
 - No supported device disappears because its type or filesystem is unfamiliar.
 - Topology and mount relationships are inspectable.
 - Discovery performs no privileged mutation.
+
+## Implementation record
+
+### Storage model and discovery
+
+- Replaced `diskinfo` discovery with `lsblk --json --bytes --all --tree --merge`. Explicit output columns are used; older util-linux versions fall back to a reduced column set and, if necessary, retry without `--merge`.
+- Device identity uses major:minor when available and the canonical device path otherwise. Duplicate appearances in merged trees are deduplicated.
+- The graph retains node type, size, model/vendor/serial, transport, rotational/removable/read-only flags, filesystem/partition signatures, and explicit parent/child relationships. Sysfs slave/holder edges supplement the display tree for layered and N:M relationships.
+- Unknown device classes and filesystem signatures remain visible. Known container signatures (LUKS, LVM PV, MD RAID members, swap) are not misrepresented as mounted filesystems.
+- `blkid --output export` fills missing filesystem and partition identity without overwriting populated lsblk fields. `findmnt --json --list` provides mount instances with source(s), target, type, and options.
+- Filesystem identity is grouped independently from backing block nodes. Multi-source filesystems and multiple mount instances are preserved; `statvfs` supplies live mounted capacity where available.
+- Normal discovery requires no `sudo` and does not invoke SMART utilities. Missing optional `blkid` or `findmnt` degrades gracefully; missing or malformed `lsblk` reports an error and retains the last known-good snapshot.
+
+### Optional device health
+
+- `request_health(node_id)` returns a Future so callers can request health outside the UI thread. It is never invoked by ordinary inventory refresh.
+- NVMe health is collected with `nvme smart-log` when available; otherwise `smartctl` JSON is used where supported. ATA SMART and NVMe metrics retain distinct semantics, source, units, and descriptions.
+- Missing tools, inaccessible devices, or absent health data are represented as unavailable/unknown, never healthy. SMART non-zero warning exit codes are not silently labelled healthy.
+- The existing TUI detail screen exposes storage-layer identity and relationships. Manual inventory refresh now runs in a Textual thread worker and restores selection after completion.
+
+### Verification
+
+- Regression suite: 40 tests, including the Linux read-only inventory smoke test and empty-inventory TUI test.
+- GitHub Actions: Python 3.10, 3.11, 3.12, and 3.13; dependency installation, compileall, and full unittest suite.
+- No mount, unmount, format, repair, or other storage mutation was performed by tests.
+
+### Known limitations
+
+- The model preserves topology as reported by lsblk and supplements it with sysfs slave/holder edges; it does not administer LVM, RAID, encryption, multipath, or ZFS.
+- The current TUI presents descendants in the existing partition grid and exposes relationships in the details view. A dedicated hierarchical topology explorer and summary overview belong to INC-003.
+- Health collection is an API capability, not yet a visible TUI workflow. Health history, background polling, and richer per-controller interpretation are deferred.
+- Inventory is a snapshot refreshed on demand, not a live device-event monitor.
+- Mount instances reflect the current process mount namespace.
 
 ## Explicitly out of scope
 
