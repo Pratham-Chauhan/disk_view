@@ -543,8 +543,10 @@ class DeviceManager:
 
 
     def _store_health(self, health):
-        with self._health_lock:
-            self._health_cache[health.device_id] = health
+        current = self._storage_nodes.get(health.device_id)
+        if current is not None and current.path == health.path:
+            with self._health_lock:
+                self._health_cache[health.device_id] = health
         return health
 
     @staticmethod
