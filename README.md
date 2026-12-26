@@ -171,6 +171,7 @@ Each increment is divided into sprints with deliverables and testable acceptance
 
 - [Development plan and status](increments/README.md)
 - [Full roadmap and milestones](increments/ROADMAP.md)
+- [Engineering audit of INC-001 through INC-005](increments/AUDIT-INC-001-005.md)
 - [Completed: INC-001 — Correctness and reliability](increments/INC-001-correctness.md)  
 [Completed: INC-002 — Storage topology and intelligence](increments/INC-002-storage-model.md)  
 [Completed: INC-003 — TUI interaction and storage overview](increments/INC-003-interaction.md)  
