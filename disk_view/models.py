@@ -74,6 +74,7 @@ class StorageNode(BaseModel):
     filesystem_version: str = ""
     filesystem_label: str = ""
     filesystem_uuid: str = ""
+    signature_uuid: str = ""
     partition_label: str = ""
     partition_uuid: str = ""
     partition_type: str = ""
@@ -115,6 +116,7 @@ class PartitionInfo(BaseModel):
     part_name: str = ""
     label: str = ""
     uuid: str = ""
+    signature_uuid: str = ""
     mount_point: str = ""
     mount_points: list[str] = Field(default_factory=list)
     disk_parent: str
