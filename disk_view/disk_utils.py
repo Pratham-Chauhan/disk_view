@@ -847,6 +847,11 @@ class DeviceManager:
         ), None)
         if current is None:
             return False, "The selected filesystem is no longer present; refresh and select it again."
+        if (
+            current.name != part.name or current.type != part.type
+            or current.uuid != part.uuid
+        ):
+            return False, "Filesystem identity or proposed mount target changed since confirmation; review and confirm again."
         for field in (
             "type", "uuid", "node_id", "mount_point", "mount_points",
             "filesystem_size", "free_size", "available_size",
@@ -894,6 +899,10 @@ class DeviceManager:
         ), None)
         if current is None:
             return False, "The selected filesystem is no longer present; refresh and select it again."
+        confirmed_targets = set(part.mount_points or ([part.mount_point] if part.mount_point else []))
+        current_targets = set(current.mount_points)
+        if current_targets != confirmed_targets:
+            return False, "Mount targets changed since confirmation; review the current targets and confirm again."
         targets = list(current.mount_points)
         part.set_mount_points(targets)
         if not targets:
