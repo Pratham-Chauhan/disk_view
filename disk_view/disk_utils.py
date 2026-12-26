@@ -45,6 +45,7 @@ class DeviceManager:
         self._mounts: List[MountInstance] = []
         self._last_error: Optional[str] = None
         self._capabilities: Dict[str, bool] = {}
+        self._capability_lock = threading.Lock()
         self._warnings: List[str] = []
         self._refresh_lock = threading.Lock()
         self._health_lock = threading.Lock()
@@ -66,7 +67,14 @@ class DeviceManager:
     @property
     def last_error(self): return self._last_error
     @property
-    def capabilities(self): return dict(self._capabilities)
+    def capabilities(self):
+        with self._capability_lock:
+            return dict(self._capabilities)
+
+    def _set_capability(self, name, available):
+        with self._capability_lock:
+            self._capabilities[name] = available
+
     @property
     def warnings(self): return list(self._warnings)
 
@@ -150,12 +158,12 @@ class DeviceManager:
                     payload = json.loads(result.stdout or "{}")
                     if not isinstance(payload.get("blockdevices", []), list):
                         raise ValueError("lsblk JSON has no blockdevices array")
-                    self._capabilities["lsblk"] = True
+                    self._set_capability("lsblk", True)
                     return payload
                 errors.append((result.stderr or result.stdout or "lsblk failed").strip())
             except (OSError, subprocess.SubprocessError, ValueError, TypeError) as error:
                 errors.append(str(error))
-        self._capabilities["lsblk"] = False
+        self._set_capability("lsblk", False)
         raise RuntimeError("Unable to read block inventory: " + "; ".join(x for x in errors if x))
 
     def _read_blkid(self):
@@ -163,10 +171,10 @@ class DeviceManager:
         try:
             result = self._run_readonly(["blkid", "--output", "export"], timeout=5)
             if result.returncode not in (0, 2):
-                self._capabilities["blkid"] = False
+                self._set_capability("blkid", False)
                 self._warnings.append("blkid is unavailable or could not read device signatures; filesystem identifiers may be incomplete.")
                 return {}
-            self._capabilities["blkid"] = True
+            self._set_capability("blkid", True)
             if result.returncode == 2:
                 self._warnings.append("blkid returned a partial or ambiguous signature result.")
             records, current = {}, {}
@@ -180,7 +188,7 @@ class DeviceManager:
                     current[key] = value
             return records
         except (OSError, subprocess.SubprocessError) as error:
-            self._capabilities["blkid"] = False
+            self._set_capability("blkid", False)
             self._warnings.append(f"blkid enrichment unavailable: {error}")
             return {}
 
@@ -195,7 +203,7 @@ class DeviceManager:
                 result = self._run_readonly(command, timeout=5)
                 if result.returncode:
                     continue
-                self._capabilities["findmnt"] = True
+                self._set_capability("findmnt", True)
                 data = json.loads(result.stdout or "{}")
                 mounts = []
                 def visit(entries):
@@ -218,7 +226,7 @@ class DeviceManager:
                 return mounts
             except (OSError, subprocess.SubprocessError, ValueError, TypeError):
                 continue
-        self._capabilities["findmnt"] = False
+        self._set_capability("findmnt", False)
         self._warnings.append("findmnt is unavailable or could not read the current mount namespace; mount details may be incomplete.")
         return []
 
@@ -408,7 +416,8 @@ class DeviceManager:
         )
 
     def _refresh_structured(self):
-        self._capabilities = {}
+        with self._capability_lock:
+            self._capabilities = {}
         self._warnings = []
         payload = self._read_lsblk()
         blkid_records = self._read_blkid()
