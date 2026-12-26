@@ -1,6 +1,6 @@
 # INC-005 — Advanced and safe storage operations
 
-**Status:** Active — implementation delivered; CI verification pending  
+**Status:** Complete — M4 passed  
 **Depends on:** INC-001 / M0 and INC-002 / M1  
 **Target milestone:** M4 — Controlled storage management
 
@@ -21,6 +21,8 @@ Add useful operational actions only after inventory and state modelling are trus
 | Device health | Selected physical disk; explicit H request | Existing opt-in SMART/NVMe query in background | Existing health model reports observed status/metrics; unknown is not healthy |
 
 ## Delivery record
+
+Final verification: [GitHub Actions run 51924450507](https://github.com/zharia/disk_view/actions/runs/51924450507) passed on Python 3.10, 3.11, 3.12 and 3.13. Each job ran **66 tests** successfully.
 
 ### Sprint 1 — Operation framework and threat model — Complete
 - Defined target, precondition, privilege, side-effect and verification contracts for every implemented operation.
@@ -69,7 +71,7 @@ Add useful operational actions only after inventory and state modelling are trus
 - [x] Diagnostic commands are bounded and do not request sudo.
 - [x] Safe eject requires removable/USB identity, no mounted descendants, explicit confirmation and post-action inventory verification.
 - [x] Slow operations execute outside the UI thread.
-- [ ] Python 3.10–3.13 CI matrix passes on the final documented commit.
+- [x] Python 3.10–3.13 CI matrix passes on the implementation commit; 66 tests passed in each matrix job.
 
 ## Explicitly out of scope
 
