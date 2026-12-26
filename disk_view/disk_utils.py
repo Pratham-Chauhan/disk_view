@@ -1,26 +1,63 @@
+"""Linux storage discovery and operations.
+
+Inventory is read-only and structured: lsblk supplies the block graph, blkid
+supplies filesystem signatures/identifiers, and findmnt supplies mount instances.
+"""
 import json
 import os
 import re
 import subprocess
-from typing import List, Dict, Optional, Tuple
-from diskinfo import DiskInfo, Disk
-from .models import BlockDevice, PartitionInfo
+from typing import Dict, List, Optional, Tuple
 
-COMMON_FS = {"ext4", "xfs", "btrfs", "ntfs", "ntfs3", "vfat", "exfat", "f2fs"}
-BLOCK_SIZE = 512  # diskinfo explicitly documents these APIs in 512-byte blocks.
+from diskinfo import Disk
+from .models import (
+    BlockDevice, FilesystemInfo, MountInstance, PartitionInfo, StorageNode,
+)
+
+BLOCK_SIZE = 512  # Retained solely for the legacy diskinfo adapter.
+
 
 class DeviceManager:
-    """Collect block-device data; re-observe operating-system state after mutations."""
+    """Collect a loss-minimising view of Linux block, filesystem and mount layers."""
+
+    LSBLK_COLUMNS = (
+        "NAME,KNAME,PATH,TYPE,SIZE,PKNAME,MAJ:MIN,MODEL,VENDOR,SERIAL,TRAN,"
+        "ROTA,RM,RO,FSTYPE,FSVER,LABEL,UUID,PARTLABEL,PARTUUID,PARTTYPE,"
+        "PTTYPE,MOUNTPOINTS,FSSIZE,FSAVAIL,FSUSED,FSUSE%"
+    )
+    LSBLK_FALLBACK_COLUMNS = (
+        "NAME,KNAME,PATH,TYPE,SIZE,PKNAME,MAJ:MIN,MODEL,TRAN,ROTA,RM,RO,"
+        "FSTYPE,LABEL,UUID,MOUNTPOINT"
+    )
+
     def __init__(self, disk_info=None, runner=subprocess.run):
-        self._di = disk_info if disk_info is not None else DiskInfo()
+        # disk_info is retained as a compatibility seam for callers/tests; normal
+        # operation uses lsblk and never constructs a diskinfo inventory.
+        self._legacy_disk_info = disk_info
         self._runner = runner
         self._block_devices: List[BlockDevice] = []
         self._partitions: Dict[str, List[PartitionInfo]] = {}
+        self._storage_nodes: Dict[str, StorageNode] = {}
+        self._roots: List[str] = []
+        self._filesystems: List[FilesystemInfo] = []
+        self._mounts: List[MountInstance] = []
+        self._last_error: Optional[str] = None
 
     @property
     def block_devices(self): return self._block_devices
     @property
     def partitions(self): return self._partitions
+    @property
+    def storage_nodes(self): return self._storage_nodes
+    @property
+    def roots(self): return list(self._roots)
+    @property
+    def filesystems(self): return self._filesystems
+    @property
+    def mounts(self): return self._mounts
+    @property
+    def last_error(self): return self._last_error
+
     def get_all_partitions(self, block): return self._partitions.get(block.name, [])
     def get_partitons_count(self, block): return len(self.get_all_partitions(block))
 
@@ -33,8 +70,46 @@ class DeviceManager:
         return "N/A" if value is None else f"{value / (1024**3):,.1f} GiB"
 
     @staticmethod
+    def _optional_int(value):
+        if value in (None, "", "-", "null"):
+            return None
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            return None
+
+    @staticmethod
+    def _optional_float(value):
+        if value in (None, "", "-", "null"):
+            return None
+        try:
+            return float(str(value).rstrip("%"))
+        except (TypeError, ValueError):
+            return None
+
+    @staticmethod
+    def _optional_bool(value):
+        if value in (None, "", "-", "null"):
+            return None
+        if isinstance(value, bool):
+            return value
+        return str(value).strip().lower() in {"1", "yes", "true", "y"}
+
+    @staticmethod
+    def _as_list(value):
+        if value in (None, "", "-"):
+            return []
+        if isinstance(value, list):
+            return [str(item) for item in value if item not in (None, "", "-")]
+        return [str(value)]
+
+    @staticmethod
+    def _decode_mount_path(path):
+        return re.sub(r"\\\\([0-7]{3})", lambda match: chr(int(match.group(1), 8)), path)
+
+    @staticmethod
     def _get_model_family(block_path: str) -> Optional[str]:
-        """Optional SMART enrichment; never part of base inventory discovery."""
+        """Optional SMART enrichment; deliberately not invoked during discovery."""
         try:
             result = subprocess.run(["smartctl", "-i", block_path], capture_output=True,
                                     text=True, timeout=2, check=False)
@@ -47,28 +122,353 @@ class DeviceManager:
                 return line.split(":", 1)[1].strip() or None
         return None
 
-    def refresh(self):
-        devices, partitions = [], {}
-        for block in self._di.get_disk_list(sorting=True):
-            name = block.get_name()
-            if "zram" in name.lower():
+    def _run_readonly(self, args, timeout=8):
+        return self._runner(args, capture_output=True, text=True, timeout=timeout, check=False)
+
+    def _read_lsblk(self):
+        errors = []
+        for columns in (self.LSBLK_COLUMNS, self.LSBLK_FALLBACK_COLUMNS):
+            try:
+                result = self._run_readonly([
+                    "lsblk", "--json", "--bytes", "--all", "--tree", "--merge",
+                    "--output", columns,
+                ])
+                if result.returncode == 0:
+                    payload = json.loads(result.stdout or "{}")
+                    if not isinstance(payload.get("blockdevices", []), list):
+                        raise ValueError("lsblk JSON has no blockdevices array")
+                    return payload
+                errors.append((result.stderr or result.stdout or "lsblk failed").strip())
+            except (OSError, subprocess.SubprocessError, ValueError, TypeError) as error:
+                errors.append(str(error))
+        raise RuntimeError("Unable to read block inventory: " + "; ".join(x for x in errors if x))
+
+    def _read_blkid(self):
+        """Read blkid export records without requiring sudo; failure is non-fatal."""
+        try:
+            result = self._run_readonly(["blkid", "--output", "export"], timeout=5)
+            if result.returncode not in (0, 2):
+                return {}
+            records, current = {}, {}
+            for line in (result.stdout or "").splitlines() + [""]:
+                if not line.strip():
+                    if current.get("DEVNAME"):
+                        records[current["DEVNAME"]] = current
+                    current = {}
+                elif "=" in line:
+                    key, value = line.split("=", 1)
+                    current[key] = value
+            return records
+        except (OSError, subprocess.SubprocessError):
+            return {}
+
+    def _read_mounts(self):
+        """Read the current mount namespace as independent mount instances."""
+        commands = [
+            ["findmnt", "--json", "--list", "--output", "SOURCE,SOURCES,FSTYPE,TARGET,OPTIONS"],
+            ["findmnt", "--json", "--list", "--output", "SOURCE,FSTYPE,TARGET,OPTIONS"],
+        ]
+        for command in commands:
+            try:
+                result = self._run_readonly(command, timeout=5)
+                if result.returncode:
+                    continue
+                data = json.loads(result.stdout or "{}")
+                mounts = []
+                def visit(entries):
+                    for item in entries:
+                        target = item.get("target")
+                        if target:
+                            source = str(item.get("source") or "")
+                            raw_sources = item.get("sources") or []
+                            sources = self._as_list(raw_sources)
+                            mounts.append(MountInstance(
+                                source=source,
+                                sources=sources or ([source] if source else []),
+                                target=self._decode_mount_path(str(target)),
+                                filesystem_type=str(item.get("fstype") or "unknown"),
+                                options=str(item.get("options") or ""),
+                            ))
+                        visit(item.get("children") or [])
+                visit(data.get("filesystems") or [])
+                return mounts
+            except (OSError, subprocess.SubprocessError, ValueError, TypeError):
                 continue
+        return []
+
+    def _read_sysfs_edges(self, node):
+        """Supplement lsblk's display tree with sysfs holder/slave relationships."""
+        base = os.path.join("/sys/class/block", node.kernel_name or node.name)
+        for relation, field in (("slaves", "backing_devices"), ("holders", "holders")):
+            try:
+                names = sorted(os.listdir(os.path.join(base, relation)))
+            except OSError:
+                names = []
+            setattr(node, field, names)
+
+    def _parse_nodes(self, payload, blkid_records):
+        nodes: Dict[str, StorageNode] = {}
+        nested_parent: Dict[str, str] = {}
+
+        def visit(raw, parent_name=""):
+            name = str(raw.get("name") or raw.get("kname") or raw.get("path") or "unknown")
+            path = str(raw.get("path") or ("/dev/" + name if name else ""))
+            kname = str(raw.get("kname") or name)
+            major_minor = str(raw.get("maj:min") or "")
+            identity = ("dev:" + major_minor) if major_minor else (path or "name:" + name)
+            parent_name_value = str(raw.get("pkname") or parent_name or "")
+            blk = blkid_records.get(path, {})
+            def prefer(field, blkid_field):
+                value = raw.get(field)
+                return value if value not in (None, "", "-") else blk.get(blkid_field, "")
+            mount_points = self._as_list(raw.get("mountpoints") or raw.get("mountpoint"))
+            node = StorageNode(
+                id=identity, name=name, path=path, kernel_name=kname,
+                node_type=str(raw.get("type") or "unknown").lower(),
+                size=self._optional_int(raw.get("size")) or 0,
+                parent_name=parent_name_value,
+                model=str(raw.get("model") or ""),
+                vendor=str(raw.get("vendor") or ""),
+                serial=str(raw.get("serial") or ""),
+                transport=str(raw.get("tran") or ""),
+                rotational=self._optional_bool(raw.get("rota")),
+                removable=self._optional_bool(raw.get("rm")),
+                read_only=self._optional_bool(raw.get("ro")),
+                major_minor=major_minor,
+                filesystem_type=str(prefer("fstype", "TYPE") or "unknown").lower(),
+                filesystem_version=str(prefer("fsver", "VERSION") or ""),
+                filesystem_label=str(prefer("label", "LABEL") or ""),
+                filesystem_uuid=str(prefer("uuid", "UUID") or ""),
+                partition_label=str(prefer("partlabel", "PART_ENTRY_NAME") or ""),
+                partition_uuid=str(prefer("partuuid", "PART_ENTRY_UUID") or ""),
+                partition_type=str(prefer("parttype", "PART_ENTRY_TYPE") or ""),
+                partition_table_type=str(prefer("pttype", "PTTYPE") or ""),
+                mount_points=mount_points,
+                filesystem_size=self._optional_int(raw.get("fssize")),
+                filesystem_available=self._optional_int(raw.get("fsavail")),
+                filesystem_used=self._optional_int(raw.get("fsused")),
+                filesystem_use_percent=self._optional_float(raw.get("fsuse%")),
+            )
+            existing = nodes.get(identity)
+            if existing is None:
+                nodes[identity] = node
+            else:
+                # A node may appear more than once in lsblk's merged N:M tree.
+                for field in ("mount_points", "children"):
+                    setattr(existing, field, list(dict.fromkeys(
+                        getattr(existing, field) + getattr(node, field))))
+                node = existing
+            if parent_name_value:
+                nested_parent.setdefault(identity, parent_name_value)
+            for child in raw.get("children") or []:
+                child_id = visit(child, name)
+                if child_id not in node.children:
+                    node.children.append(child_id)
+            return identity
+
+        for raw in payload.get("blockdevices") or []:
+            visit(raw)
+
+        by_name = {}
+        for node in nodes.values():
+            by_name[node.name] = node.id
+            by_name[node.kernel_name] = node.id
+            if node.path:
+                by_name[node.path] = node.id
+        for identity, parent_name in nested_parent.items():
+            parent_id = by_name.get(parent_name) or by_name.get("/dev/" + parent_name)
+            if parent_id and parent_id != identity:
+                nodes[identity].parent_id = parent_id
+                if identity not in nodes[parent_id].children:
+                    nodes[parent_id].children.append(identity)
+        for node in nodes.values():
+            self._read_sysfs_edges(node)
+        # Resolve sysfs names into the same stable IDs used by the graph.
+        for node in nodes.values():
+            node.backing_devices = [by_name.get(name, name) for name in node.backing_devices]
+            node.holders = [by_name.get(name, name) for name in node.holders]
+        return nodes
+
+    def _reconcile_mounts(self, nodes, mounts):
+        by_path, by_uuid, by_name = {}, {}, {}
+        for node in nodes.values():
+            if node.path: by_path[node.path] = node
+            if node.filesystem_uuid: by_uuid[node.filesystem_uuid] = node
+            by_name[node.name] = node
+            by_name[node.kernel_name] = node
+        for mount in mounts:
+            candidates = mount.sources or ([mount.source] if mount.source else [])
+            matched = None
+            for source in candidates:
+                clean = source.split("[", 1)[0]
+                if clean in by_path:
+                    matched = by_path[clean]
+                    break
+                if clean.startswith("UUID=") and clean[5:] in by_uuid:
+                    matched = by_uuid[clean[5:]]
+                    break
+                if clean in by_name:
+                    matched = by_name[clean]
+                    break
+            if matched:
+                if mount.target not in matched.mount_points:
+                    matched.mount_points.append(mount.target)
+                if matched.filesystem_type == "unknown":
+                    matched.filesystem_type = mount.filesystem_type.lower()
+
+    def _build_filesystems(self, nodes, mounts):
+        by_source = {}
+        for mount in mounts:
+            for source in mount.sources or ([mount.source] if mount.source else []):
+                by_source.setdefault(source.split("[", 1)[0], []).append(mount.target)
+        filesystems = {}
+        for node in nodes.values():
+            fstype = node.filesystem_type
+            if fstype in ("", "unknown") and not node.filesystem_uuid:
+                continue
+            identity = node.filesystem_uuid or node.path or node.id
+            filesystems[identity] = FilesystemInfo(
+                identity=identity, source=node.path, filesystem_type=fstype,
+                version=node.filesystem_version, label=node.filesystem_label,
+                uuid=node.filesystem_uuid, size=node.filesystem_size,
+                used=node.filesystem_used, available=node.filesystem_available,
+                mount_targets=list(dict.fromkeys(
+                    node.mount_points + by_source.get(node.path, []))),
+            )
+        return list(filesystems.values())
+
+    def _partition_from_node(self, node, root_name):
+        total = node.filesystem_size
+        used = node.filesystem_used
+        free = max(0, total - used) if total is not None and used is not None else None
+        available = node.filesystem_available
+        points = list(node.mount_points)
+        if points:
+            try:
+                stats = os.statvfs(points[0])
+                block_bytes = stats.f_frsize or stats.f_bsize
+                total = stats.f_blocks * block_bytes
+                free = stats.f_bfree * block_bytes
+                available = stats.f_bavail * block_bytes
+            except OSError:
+                pass
+        return PartitionInfo(
+            name=node.name, path=node.path, type=node.filesystem_type,
+            part_name=node.partition_label, label=node.filesystem_label,
+            uuid=node.filesystem_uuid, disk_parent=root_name,
+            size=node.size, size_str=self._human_bytes(node.size),
+            filesystem_size=total, free_size=free, available_size=available,
+            free_size_str=self._human_bytes(free), mount_points=points,
+            mount_point=points[0] if points else "", node_id=node.id,
+            parent_id=node.parent_id, node_type=node.node_type,
+            partition_uuid=node.partition_uuid, partition_type=node.partition_type,
+            filesystem_version=node.filesystem_version, vendor=node.vendor,
+            model=node.model, transport=node.transport, major_minor=node.major_minor,
+        )
+
+    def _refresh_structured(self):
+        payload = self._read_lsblk()
+        blkid_records = self._read_blkid()
+        mounts = self._read_mounts()
+        nodes = self._parse_nodes(payload, blkid_records)
+        self._reconcile_mounts(nodes, mounts)
+
+        roots = [node for node in nodes.values() if not node.parent_id]
+        roots.sort(key=lambda item: item.name)
+        devices, partitions = [], {}
+        def descendants(root):
+            result, seen = [], set()
+            def walk(identity):
+                for child_id in nodes[identity].children:
+                    if child_id in seen or child_id not in nodes:
+                        continue
+                    seen.add(child_id)
+                    result.append(nodes[child_id])
+                    walk(child_id)
+            walk(root.id)
+            # Include PKNAME-linked nodes omitted from a partial lsblk tree.
+            changed = True
+            while changed:
+                changed = False
+                for candidate in nodes.values():
+                    if candidate.id not in seen and candidate.parent_id in seen:
+                        seen.add(candidate.id); result.append(candidate); changed = True
+            return result
+
+        for root in roots:
+            devices.append(BlockDevice(
+                name=root.name, path=root.path, type=root.node_type.upper(),
+                model=root.model or "Unknown", size=root.size,
+                size_str=self._human_bytes(root.size), identity=root.id,
+                transport=root.transport, vendor=root.vendor, serial=root.serial,
+                rotational=root.rotational, removable=root.removable,
+                read_only=root.read_only,
+            ))
+            partitions[root.name] = [
+                self._partition_from_node(node, root.name)
+                for node in descendants(root)
+            ]
+            # A top-level loop/mapper/RAID node can itself carry a filesystem.
+            if root.filesystem_type != "unknown" or root.mount_points:
+                partitions[root.name].insert(0, self._partition_from_node(root, root.name))
+
+        self._storage_nodes = nodes
+        self._roots = [root.id for root in roots]
+        self._block_devices = devices
+        self._partitions = partitions
+        self._mounts = mounts
+        self._filesystems = self._build_filesystems(nodes, mounts)
+        self._last_error = None
+
+    def _refresh_legacy(self):
+        devices, partitions = [], {}
+        for block in self._legacy_disk_info.get_disk_list(sorting=True):
+            name = block.get_name()
             size, unit = block.get_size_in_hrf(units=1)
             devices.append(BlockDevice(model=block.get_model() or "Unknown", name=name,
                 path=block.get_path(), type=block.get_type_str() or "UNKNOWN",
                 size=self._bytes_from_blocks(block.get_size()) or 0,
                 size_str=f"{size:.1f} {unit}"))
-            partitions[name] = self._fetch_partitions(name)
+            partitions[name] = self._fetch_legacy_partitions(name)
         self._block_devices, self._partitions = devices, partitions
 
-    @staticmethod
-    def _decode_mount_path(path):
-        return re.sub(r"\\([0-7]{3})", lambda match: chr(int(match.group(1), 8)), path)
+    def _fetch_legacy_partitions(self, disk_name):
+        from diskinfo import Disk
+        parts = []
+        for partition in Disk(disk_name).get_partition_list():
+            fs = partition.get_filesystem()
+            fstype = (fs.get_fs_type() or "unknown") if fs else "unknown"
+            size, unit = partition.get_part_size_in_hrf(units=1)
+            points = self._mount_targets(partition.get_path())
+            parts.append(PartitionInfo(
+                name=partition.get_name(), path=partition.get_path(), type=fstype,
+                part_name=partition.get_part_label() or "",
+                label=(fs.get_fs_label() or "") if fs else "",
+                uuid=(fs.get_fs_uuid() or "") if fs else "",
+                disk_parent=disk_name, size=self._bytes_from_blocks(partition.get_part_size()) or 0,
+                size_str=f"{size:.1f} {unit}", mount_points=points,
+                mount_point=points[0] if points else "",
+            ))
+        return parts
+
+    def refresh(self):
+        """Atomically replace the current snapshot only after a successful lsblk parse."""
+        try:
+            if self._legacy_disk_info is not None:
+                self._refresh_legacy()
+            else:
+                self._refresh_structured()
+        except (OSError, subprocess.SubprocessError, RuntimeError, ValueError, TypeError) as error:
+            self._last_error = str(error)
+            # Retain the last known-good snapshot; callers can surface last_error.
+            return False
+        return True
 
     def _mount_targets(self, path):
         try:
-            result = self._runner(["findmnt", "--json", "--source", path, "--output", "TARGET"],
-                capture_output=True, text=True, timeout=3, check=False)
+            result = self._run_readonly([
+                "findmnt", "--json", "--source", path, "--output", "TARGET",
+            ], timeout=3)
             if result.returncode:
                 return []
             data = json.loads(result.stdout or "{}")
@@ -76,49 +476,27 @@ class DeviceManager:
             def collect(entries):
                 for item in entries:
                     if item.get("target"):
-                        targets.append(self._decode_mount_path(item["target"]))
-                    collect(item.get("children", []))
-            collect(data.get("filesystems", []))
+                        targets.append(self._decode_mount_path(str(item["target"])))
+                    collect(item.get("children") or [])
+            collect(data.get("filesystems") or [])
             return list(dict.fromkeys(targets))
         except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
             return []
 
     def _fetch_partitions(self, disk_name):
-        parts = []
-        for partition in Disk(disk_name).get_partition_list():
-            fs = partition.get_filesystem()
-            fstype = (fs.get_fs_type() or "unknown") if fs else "unknown"
-            part_name = partition.get_part_label() or ""
-            size, unit = partition.get_part_size_in_hrf(units=1)
-            fs_total = self._bytes_from_blocks(fs.get_fs_size()) if fs and fs.get_fs_size() else None
-            points = self._mount_targets(partition.get_path())
-            legacy = fs.get_fs_mounting_point() if fs else ""
-            if legacy and legacy not in points:
-                points.append(legacy)
-            fs_free = available = None
-            if points:
-                try:
-                    stats = os.statvfs(points[0])
-                    block_bytes = stats.f_frsize or stats.f_bsize
-                    fs_total = stats.f_blocks * block_bytes
-                    fs_free = stats.f_bfree * block_bytes
-                    available = stats.f_bavail * block_bytes
-                except OSError:
-                    pass
-            parts.append(PartitionInfo(name=partition.get_name(), path=partition.get_path(),
-                type=fstype, part_name=part_name, label=(fs.get_fs_label() or "") if fs else "",
-                uuid=(fs.get_fs_uuid() or "") if fs else "", disk_parent=disk_name,
-                size=self._bytes_from_blocks(partition.get_part_size()) or 0,
-                size_str=f"{size:.1f} {unit}", filesystem_size=fs_total, free_size=fs_free,
-                available_size=available, free_size_str=self._human_bytes(fs_free),
-                mount_points=points, mount_point=points[0] if points else ""))
-        return parts
+        if self._legacy_disk_info is not None:
+            return self._fetch_legacy_partitions(disk_name)
+        return list(self._partitions.get(disk_name, []))
 
     def refresh_partition_info(self, part):
+        self.refresh()
         for updated in self._fetch_partitions(part.disk_parent):
-            if updated.path == part.path:
-                for field in ("type", "label", "uuid", "mount_point", "mount_points", "filesystem_size",
-                              "free_size", "available_size", "free_size_str"):
+            if updated.path == part.path or (part.node_id and updated.node_id == part.node_id):
+                for field in (
+                    "type", "label", "uuid", "mount_point", "mount_points",
+                    "filesystem_size", "free_size", "available_size", "free_size_str",
+                    "filesystem_version", "partition_uuid", "partition_type",
+                ):
                     setattr(part, field, getattr(updated, field))
                 return
         part.set_mount_points([])
@@ -138,7 +516,8 @@ class DeviceManager:
         return self._runner(["sudo", *args], capture_output=True, text=True, timeout=15, check=True)
 
     def mount_partition(self, part) -> Tuple[bool, str]:
-        if part.is_mounted: return True, "Already mounted."
+        if part.is_mounted:
+            return True, "Already mounted."
         if part.type.lower() in {"", "unknown", "swap", "crypto_luks", "lvm2_member", "linux_raid_member"}:
             return False, "This partition does not have a supported mountable filesystem."
         target = os.path.join("/mnt", part.uuid or part.name)
@@ -155,12 +534,15 @@ class DeviceManager:
 
     def umount_partition(self, part) -> Tuple[bool, str]:
         targets = list(part.mount_points) or ([part.mount_point] if part.mount_point else [])
-        if not targets: return False, "Partition is not mounted."
+        if not targets:
+            return False, "Partition is not mounted."
         errors = []
         targets.sort(key=lambda target: target.count(os.sep), reverse=True)
         for target in targets:
-            try: self._run_privileged(["umount", target])
-            except (subprocess.SubprocessError, OSError) as error: errors.append(self._error_message(error))
+            try:
+                self._run_privileged(["umount", target])
+            except (subprocess.SubprocessError, OSError) as error:
+                errors.append(self._error_message(error))
         self.refresh_partition_info(part)
         if part.mount_points:
             return False, "; ".join(errors) if errors else "One or more mount targets remain mounted."
