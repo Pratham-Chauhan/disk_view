@@ -23,7 +23,7 @@ INC-001 is complete and M0 has passed. The Linux CI matrix (Python 3.10–3.13) 
 INC-002 is complete and M1 has passed. Inventory derives from structured system interfaces, represents layered devices and mount instances, and degrades gracefully when optional utilities or permissions are absent. The Python 3.10–3.13 CI matrix passed all 44 tests.
 
 ### M2 — Usable storage console
-Delivered by INC-003. The overview answers what storage exists, how it is connected, how full it is, and whether anything is unhealthy without requiring traversal of every partition.
+INC-003 is complete and M2 has passed. The Textual interface now provides a responsive storage overview, searchable and sortable topology explorer, node details, and opt-in device-health inspection. Initial discovery and subsequent refresh/health operations run in background workers. The Python 3.10–3.13 CI matrix passed all 47 tests.
 
 ### M3 — Actionable capacity insight
 Delivered by INC-004. Users can investigate directory-level consumption without confusing filesystem capacity with block-device capacity.
@@ -43,4 +43,4 @@ Delivered by INC-005. Supported operations have explicit preconditions, confirma
 
 ## Scope discipline
 
-The next target is INC-003 — TUI interaction and storage overview. Preserve the correctness and inventory guarantees established in M0/M1; defer directory scanning and advanced management to their planned increments.
+The next target is INC-004 — Filesystem usage analysis. Preserve the correctness, inventory and interaction guarantees established in M0–M2; defer advanced management to INC-005.
