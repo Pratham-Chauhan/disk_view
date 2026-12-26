@@ -15,8 +15,6 @@ from .models import (
     BlockDevice, DeviceHealth, FilesystemInfo, HealthMetric, MountInstance, PartitionInfo, StorageNode,
 )
 
-BLOCK_SIZE = 512  # Retained solely for the legacy diskinfo adapter.
-
 
 class DeviceManager:
     """Collect a loss-minimising view of Linux block, filesystem and mount layers."""
@@ -60,10 +58,6 @@ class DeviceManager:
 
     def get_all_partitions(self, block): return self._partitions.get(block.name, [])
     def get_partitons_count(self, block): return len(self.get_all_partitions(block))
-
-    @staticmethod
-    def _bytes_from_blocks(value):
-        return None if value is None else int(value) * BLOCK_SIZE
 
     @staticmethod
     def _human_bytes(value):
@@ -433,6 +427,10 @@ class DeviceManager:
         self._partitions = partitions
         self._mounts = mounts
         self._filesystems = self._build_filesystems(nodes, mounts)
+        self._health_cache = {
+            key: value for key, value in self._health_cache.items()
+            if key in nodes and value.path == nodes[key].path
+        }
         self._last_error = None
 
     def refresh(self):
