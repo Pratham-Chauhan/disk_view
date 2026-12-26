@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import subprocess
 from typing import List, Dict, Optional, Tuple
 from diskinfo import DiskInfo, Disk
@@ -60,14 +61,19 @@ class DeviceManager:
             partitions[name] = self._fetch_partitions(name)
         self._block_devices, self._partitions = devices, partitions
 
+    @staticmethod
+    def _decode_mount_path(path):
+        return re.sub(r"\\\\([0-7]{3})", lambda match: chr(int(match.group(1), 8)), path)
+
     def _mount_targets(self, path):
         try:
-            result = self._runner(["findmnt", "--json", "--raw", "--source", path, "--output", "TARGET"],
+            result = self._runner(["findmnt", "--json", "--source", path, "--output", "TARGET"],
                 capture_output=True, text=True, timeout=3, check=False)
             if result.returncode:
                 return []
             data = json.loads(result.stdout or "{}")
-            return [item["target"] for item in data.get("filesystems", []) if item.get("target")]
+            return [self._decode_mount_path(item["target"])
+                    for item in data.get("filesystems", []) if item.get("target")]
         except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
             return []
 
