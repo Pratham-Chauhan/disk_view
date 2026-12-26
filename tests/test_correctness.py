@@ -1,4 +1,6 @@
 import json
+import shutil
+import tempfile
 from concurrent.futures import Future
 import subprocess
 import sys
@@ -45,8 +47,33 @@ class CapacityModelTests(unittest.TestCase):
         self.assertFalse(part.is_mounted)
         self.assertIsNone(part.used_percent)
 
+    def test_contradictory_free_capacity_is_not_clamped_to_zero_usage(self):
+        part = self.make_partition(filesystem_size=1000, free_size=1200)
+        self.assertIsNone(part.used_size)
+        self.assertIsNone(part.used_percent)
+        self.assertIsNone(part.free_percent)
+        self.assertIn("exceeds total", part.capacity_warning)
+
+    def test_contradictory_available_capacity_suppresses_percentages(self):
+        part = self.make_partition(filesystem_size=1000, free_size=300, available_size=400)
+        self.assertIsNone(part.used_size)
+        self.assertIsNone(part.free_percent)
+        self.assertIn("exceeds free", part.capacity_warning)
+
 
 class DeviceManagerTests(unittest.TestCase):
+    def test_partition_builder_rejects_used_capacity_above_total(self):
+        manager = DeviceManager()
+        node = StorageNode(
+            id="dev:8:1", name="sda1", path="/dev/sda1", node_type="part",
+            filesystem_type="ext4", filesystem_size=100, filesystem_used=120,
+            filesystem_available=10,
+        )
+        part = manager._partition_from_node(node, "sda")
+        self.assertIsNone(part.free_size)
+        self.assertIsNone(part.used_size)
+        self.assertIn("exceeds total", part.capacity_warning)
+
     def test_mount_targets_parses_multiple_mounts(self):
         class Runner:
             def __call__(self, *args, **kwargs):
@@ -124,26 +151,31 @@ class DeviceManagerTests(unittest.TestCase):
             return subprocess.CompletedProcess(args, 0, "", "")
         manager = DeviceManager(runner=runner)
         manager.refresh = lambda: True
+        manager.MOUNT_ROOT = tempfile.mkdtemp(prefix="disk-view-mount-")
+        self.addCleanup(shutil.rmtree, manager.MOUNT_ROOT, ignore_errors=True)
+        target = os.path.join(manager.MOUNT_ROOT, "disk-id")
         part = PartitionInfo(name="sda1", path="/dev/sda1", type="ext4",
                              uuid="disk-id", disk_parent="sda")
         manager._fetch_partitions = lambda _disk: [
             PartitionInfo(name="sda1", path="/dev/sda1", type="ext4", uuid="disk-id",
-                          disk_parent="sda", mount_points=["/mnt/disk-id"])
+                          disk_parent="sda", mount_points=[target])
         ]
         ok, message = manager.mount_partition(part)
         self.assertTrue(ok)
         self.assertEqual(message, "")
         self.assertEqual([call for call in calls if call[0] == "sudo"], [
-            ["sudo", "mkdir", "-p", "/mnt/disk-id"],
-            ["sudo", "mount", "/dev/sda1", "/mnt/disk-id"],
+            ["sudo", "mkdir", "--", target],
+            ["sudo", "mount", "/dev/sda1", target],
         ])
-        self.assertEqual(part.mount_points, ["/mnt/disk-id"])
+        self.assertEqual(part.mount_points, [target])
 
     def test_mount_command_success_without_observed_mount_is_failure(self):
         def runner(args, **kwargs):
             return subprocess.CompletedProcess(args, 0, "", "")
         manager = DeviceManager(runner=runner)
         manager.refresh = lambda: True
+        manager.MOUNT_ROOT = tempfile.mkdtemp(prefix="disk-view-mount-")
+        self.addCleanup(shutil.rmtree, manager.MOUNT_ROOT, ignore_errors=True)
         part = PartitionInfo(name="sda1", path="/dev/sda1", type="ext4", disk_parent="sda")
         manager._fetch_partitions = lambda _disk: [
             PartitionInfo(name="sda1", path="/dev/sda1", type="ext4", disk_parent="sda")
@@ -158,6 +190,8 @@ class DeviceManagerTests(unittest.TestCase):
             raise subprocess.TimeoutExpired(args, 15)
         manager = DeviceManager(runner=runner)
         manager.refresh = lambda: True
+        manager.MOUNT_ROOT = tempfile.mkdtemp(prefix="disk-view-mount-")
+        self.addCleanup(shutil.rmtree, manager.MOUNT_ROOT, ignore_errors=True)
         part = PartitionInfo(name="sda1", path="/dev/sda1", type="ext4", disk_parent="sda")
         manager._fetch_partitions = lambda _disk: [
             PartitionInfo(name="sda1", path="/dev/sda1", type="ext4", disk_parent="sda")
@@ -171,6 +205,8 @@ class DeviceManagerTests(unittest.TestCase):
             raise FileNotFoundError("sudo")
         manager = DeviceManager(runner=runner)
         manager.refresh = lambda: True
+        manager.MOUNT_ROOT = tempfile.mkdtemp(prefix="disk-view-mount-")
+        self.addCleanup(shutil.rmtree, manager.MOUNT_ROOT, ignore_errors=True)
         part = PartitionInfo(name="sda1", path="/dev/sda1", type="ext4", disk_parent="sda")
         manager._fetch_partitions = lambda _disk: [
             PartitionInfo(name="sda1", path="/dev/sda1", type="ext4", disk_parent="sda")
