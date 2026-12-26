@@ -29,10 +29,7 @@ class DeviceManager:
         "FSTYPE,LABEL,UUID,MOUNTPOINT"
     )
 
-    def __init__(self, disk_info=None, runner=subprocess.run):
-        # disk_info is retained as a compatibility seam for callers/tests; normal
-        # operation uses lsblk and never constructs a diskinfo inventory.
-        self._legacy_disk_info = disk_info
+    def __init__(self, runner=subprocess.run):
         self._runner = runner
         self._block_devices: List[BlockDevice] = []
         self._partitions: Dict[str, List[PartitionInfo]] = {}
@@ -419,44 +416,10 @@ class DeviceManager:
         self._filesystems = self._build_filesystems(nodes, mounts)
         self._last_error = None
 
-    def _refresh_legacy(self):
-        devices, partitions = [], {}
-        for block in self._legacy_disk_info.get_disk_list(sorting=True):
-            name = block.get_name()
-            size, unit = block.get_size_in_hrf(units=1)
-            devices.append(BlockDevice(model=block.get_model() or "Unknown", name=name,
-                path=block.get_path(), type=block.get_type_str() or "UNKNOWN",
-                size=self._bytes_from_blocks(block.get_size()) or 0,
-                size_str=f"{size:.1f} {unit}"))
-            partitions[name] = self._fetch_legacy_partitions(name)
-        self._block_devices, self._partitions = devices, partitions
-
-    def _fetch_legacy_partitions(self, disk_name):
-        from diskinfo import Disk
-        parts = []
-        for partition in Disk(disk_name).get_partition_list():
-            fs = partition.get_filesystem()
-            fstype = (fs.get_fs_type() or "unknown") if fs else "unknown"
-            size, unit = partition.get_part_size_in_hrf(units=1)
-            points = self._mount_targets(partition.get_path())
-            parts.append(PartitionInfo(
-                name=partition.get_name(), path=partition.get_path(), type=fstype,
-                part_name=partition.get_part_label() or "",
-                label=(fs.get_fs_label() or "") if fs else "",
-                uuid=(fs.get_fs_uuid() or "") if fs else "",
-                disk_parent=disk_name, size=self._bytes_from_blocks(partition.get_part_size()) or 0,
-                size_str=f"{size:.1f} {unit}", mount_points=points,
-                mount_point=points[0] if points else "",
-            ))
-        return parts
-
     def refresh(self):
         """Atomically replace the current snapshot only after a successful lsblk parse."""
         try:
-            if self._legacy_disk_info is not None:
-                self._refresh_legacy()
-            else:
-                self._refresh_structured()
+            self._refresh_structured()
         except (OSError, subprocess.SubprocessError, RuntimeError, ValueError, TypeError) as error:
             self._last_error = str(error)
             # Retain the last known-good snapshot; callers can surface last_error.
@@ -483,13 +446,10 @@ class DeviceManager:
             return []
 
     def _fetch_partitions(self, disk_name):
-        if self._legacy_disk_info is not None:
-            return self._fetch_legacy_partitions(disk_name)
         return list(self._partitions.get(disk_name, []))
 
     def refresh_partition_info(self, part):
-        if self._legacy_disk_info is None:
-            self.refresh()
+        self.refresh()
         for updated in self._fetch_partitions(part.disk_parent):
             if updated.path == part.path or (part.node_id and updated.node_id == part.node_id):
                 for field in (
