@@ -1,5 +1,72 @@
+"""Typed, loss-minimising models for Linux block storage and filesystems."""
 from typing import Optional
-from pydantic import BaseModel, computed_field, ConfigDict
+
+from pydantic import BaseModel, ConfigDict, Field, computed_field
+
+
+class MountInstance(BaseModel):
+    """One mount namespace entry; a filesystem may have several instances."""
+    source: str = ""
+    sources: list[str] = Field(default_factory=list)
+    target: str
+    filesystem_type: str = "unknown"
+    options: str = ""
+    uuid: str = ""
+
+
+class FilesystemInfo(BaseModel):
+    """Filesystem identity and capacity, independent of its backing block node."""
+    identity: str
+    source: str = ""
+    filesystem_type: str = "unknown"
+    version: str = ""
+    label: str = ""
+    uuid: str = ""
+    size: Optional[int] = None
+    used: Optional[int] = None
+    available: Optional[int] = None
+    mount_targets: list[str] = Field(default_factory=list)
+
+
+class StorageNode(BaseModel):
+    """A block-layer node. Edges are explicit and IDs are stable within a host scan."""
+    model_config = ConfigDict(extra="ignore")
+
+    id: str
+    name: str
+    path: str = ""
+    kernel_name: str = ""
+    node_type: str = "unknown"
+    size: int = 0
+    parent_name: str = ""
+    parent_id: Optional[str] = None
+    children: list[str] = Field(default_factory=list)
+    model: str = ""
+    vendor: str = ""
+    serial: str = ""
+    transport: str = ""
+    rotational: Optional[bool] = None
+    removable: Optional[bool] = None
+    read_only: Optional[bool] = None
+    major_minor: str = ""
+    filesystem_type: str = "unknown"
+    filesystem_version: str = ""
+    filesystem_label: str = ""
+    filesystem_uuid: str = ""
+    partition_label: str = ""
+    partition_uuid: str = ""
+    partition_type: str = ""
+    partition_table_type: str = ""
+    mount_points: list[str] = Field(default_factory=list)
+    filesystem_size: Optional[int] = None
+    filesystem_used: Optional[int] = None
+    filesystem_available: Optional[int] = None
+    filesystem_use_percent: Optional[float] = None
+
+    @property
+    def is_partition(self) -> bool:
+        return self.node_type.lower() == "part"
+
 
 class BlockDevice(BaseModel):
     model_config = ConfigDict(extra="ignore")
@@ -8,8 +75,16 @@ class BlockDevice(BaseModel):
     name: str
     path: str
     type: str = "UNKNOWN"
-    size: int = 0  # bytes
+    size: int = 0
     size_str: str = "N/A"
+    identity: str = ""
+    transport: str = ""
+    vendor: str = ""
+    serial: str = ""
+    rotational: Optional[bool] = None
+    removable: Optional[bool] = None
+    read_only: Optional[bool] = None
+
 
 class PartitionInfo(BaseModel):
     name: str
@@ -19,14 +94,24 @@ class PartitionInfo(BaseModel):
     label: str = ""
     uuid: str = ""
     mount_point: str = ""
-    mount_points: list[str] = []
+    mount_points: list[str] = Field(default_factory=list)
     disk_parent: str
-    size: int = 0  # partition capacity, bytes
+    size: int = 0
     size_str: str = "N/A"
     filesystem_size: Optional[int] = None
     free_size: Optional[int] = None
     available_size: Optional[int] = None
     free_size_str: str = "N/A"
+    node_id: str = ""
+    parent_id: Optional[str] = None
+    node_type: str = "part"
+    partition_uuid: str = ""
+    partition_type: str = ""
+    filesystem_version: str = ""
+    vendor: str = ""
+    model: str = ""
+    transport: str = ""
+    major_minor: str = ""
 
     @computed_field
     @property
