@@ -1,0 +1,104 @@
+import json
+import subprocess
+import unittest
+
+from disk_view.disk_utils import DeviceManager, BLOCK_SIZE
+from disk_view.models import PartitionInfo
+
+
+class CapacityModelTests(unittest.TestCase):
+    def make_partition(self, **overrides):
+        values = dict(name="sda1", path="/dev/sda1", type="ext4", disk_parent="sda",
+                      size=1200, filesystem_size=1000, free_size=300,
+                      available_size=250, mount_points=["/mnt/data"])
+        values.update(overrides)
+        return PartitionInfo(**values)
+
+    def test_used_capacity_uses_filesystem_measurements(self):
+        part = self.make_partition(size=1200, filesystem_size=1000, free_size=300)
+        self.assertEqual(part.used_size, 700)
+        self.assertEqual(part.used_percent, 70.0)
+
+    def test_reserved_space_does_not_change_used_calculation(self):
+        part = self.make_partition(filesystem_size=1000, free_size=300, available_size=200)
+        self.assertEqual(part.used_size, 700)
+        self.assertEqual(part.free_percent, 30.0)
+        self.assertEqual(part.available_size, 200)
+
+    def test_unknown_and_zero_measurements_are_not_fabricated(self):
+        unknown = self.make_partition(filesystem_size=None, free_size=None)
+        self.assertIsNone(unknown.used_size)
+        self.assertIsNone(unknown.used_percent)
+        self.assertIsNone(unknown.free_percent)
+        zero = self.make_partition(filesystem_size=0, free_size=0)
+        self.assertIsNone(zero.used_percent)
+        self.assertIsNone(zero.free_percent)
+
+    def test_unmounted_filesystem_has_no_usage_percentage(self):
+        part = self.make_partition(mount_points=[], mount_point="")
+        self.assertFalse(part.is_mounted)
+        self.assertIsNone(part.used_percent)
+
+
+class DeviceManagerTests(unittest.TestCase):
+    def test_diskinfo_block_conversion_is_explicit(self):
+        self.assertEqual(DeviceManager._bytes_from_blocks(8), 8 * BLOCK_SIZE)
+        self.assertIsNone(DeviceManager._bytes_from_blocks(None))
+
+    def test_mount_targets_parses_multiple_mounts(self):
+        class Runner:
+            def __call__(self, *args, **kwargs):
+                return subprocess.CompletedProcess(args[0], 0, json.dumps({
+                    "filesystems": [{"target": "/mnt/a"}, {"target": "/mnt/b"}]
+                }), "")
+        manager = DeviceManager(disk_info=object(), runner=Runner())
+        self.assertEqual(manager._mount_targets("/dev/sda1"), ["/mnt/a", "/mnt/b"])
+
+    def test_mount_target_missing_command_is_nonfatal(self):
+        def runner(*args, **kwargs):
+            raise FileNotFoundError("findmnt")
+        manager = DeviceManager(disk_info=object(), runner=runner)
+        self.assertEqual(manager._mount_targets("/dev/sda1"), [])
+
+    def test_unmount_uses_mount_targets_and_reconciles_observed_state(self):
+        calls = []
+        def runner(args, **kwargs):
+            calls.append(args)
+            return subprocess.CompletedProcess(args, 0, "", "")
+        manager = DeviceManager(disk_info=object(), runner=runner)
+        part = PartitionInfo(name="sda1", path="/dev/sda1", type="ext4",
+                             disk_parent="sda", mount_points=["/mnt/a", "/mnt/b"])
+        manager._fetch_partitions = lambda _disk: [
+            PartitionInfo(name="sda1", path="/dev/sda1", type="ext4", disk_parent="sda")
+        ]
+        ok, message = manager.umount_partition(part)
+        self.assertTrue(ok)
+        self.assertEqual(message, "")
+        self.assertEqual(calls, [["sudo", "umount", "/mnt/a"], ["sudo", "umount", "/mnt/b"]])
+        self.assertFalse(part.is_mounted)
+
+    def test_unmount_failure_does_not_clear_observed_mount(self):
+        def runner(args, **kwargs):
+            raise subprocess.CalledProcessError(1, args, stderr="target is busy")
+        manager = DeviceManager(disk_info=object(), runner=runner)
+        part = PartitionInfo(name="sda1", path="/dev/sda1", type="ext4",
+                             disk_parent="sda", mount_points=["/mnt/a"])
+        manager._fetch_partitions = lambda _disk: [
+            PartitionInfo(name="sda1", path="/dev/sda1", type="ext4",
+                          disk_parent="sda", mount_points=["/mnt/a"])
+        ]
+        ok, message = manager.umount_partition(part)
+        self.assertFalse(ok)
+        self.assertIn("busy", message)
+        self.assertEqual(part.mount_points, ["/mnt/a"])
+
+    def test_unsupported_filesystem_is_not_mounted(self):
+        manager = DeviceManager(disk_info=object(), runner=lambda *a, **k: self.fail("must not run"))
+        part = PartitionInfo(name="sda1", path="/dev/sda1", type="swap", disk_parent="sda")
+        ok, message = manager.mount_partition(part)
+        self.assertFalse(ok)
+        self.assertIn("supported mountable", message)
+
+
+if __name__ == "__main__":
+    unittest.main()
