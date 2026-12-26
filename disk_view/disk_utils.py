@@ -72,8 +72,14 @@ class DeviceManager:
             if result.returncode:
                 return []
             data = json.loads(result.stdout or "{}")
-            return [self._decode_mount_path(item["target"])
-                    for item in data.get("filesystems", []) if item.get("target")]
+            targets = []
+            def collect(entries):
+                for item in entries:
+                    if item.get("target"):
+                        targets.append(self._decode_mount_path(item["target"]))
+                    collect(item.get("children", []))
+            collect(data.get("filesystems", []))
+            return list(dict.fromkeys(targets))
         except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
             return []
 
@@ -151,6 +157,7 @@ class DeviceManager:
         targets = list(part.mount_points) or ([part.mount_point] if part.mount_point else [])
         if not targets: return False, "Partition is not mounted."
         errors = []
+        targets.sort(key=lambda target: target.count(os.sep), reverse=True)
         for target in targets:
             try: self._run_privileged(["umount", target])
             except (subprocess.SubprocessError, OSError) as error: errors.append(self._error_message(error))
