@@ -62,7 +62,7 @@ class DeviceManager:
 
     def _mount_targets(self, path):
         try:
-            result = self._runner(["findmnt", "--json", "--source", path, "--output", "TARGET"],
+            result = self._runner(["findmnt", "--json", "--raw", "--source", path, "--output", "TARGET"],
                 capture_output=True, text=True, timeout=3, check=False)
             if result.returncode:
                 return []
@@ -127,7 +127,7 @@ class DeviceManager:
 
     def mount_partition(self, part) -> Tuple[bool, str]:
         if part.is_mounted: return True, "Already mounted."
-        if part.type in {"", "unknown", "swap"}:
+        if part.type.lower() in {"", "unknown", "swap", "crypto_luks", "lvm2_member", "linux_raid_member"}:
             return False, "This partition does not have a supported mountable filesystem."
         target = os.path.join("/mnt", part.uuid or part.name)
         try:
