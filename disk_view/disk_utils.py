@@ -105,7 +105,7 @@ class DeviceManager:
 
     @staticmethod
     def _decode_mount_path(path):
-        return re.sub(r"\\\\([0-7]{3})", lambda match: chr(int(match.group(1), 8)), path)
+        return re.sub(r"\\([0-7]{3})", lambda match: chr(int(match.group(1), 8)), path)
 
     @staticmethod
     def _get_model_family(block_path: str) -> Optional[str]:
