@@ -16,6 +16,7 @@ class SafeEjectTests(unittest.TestCase):
         manager = DeviceManager(runner=runner or (lambda *args, **kwargs: subprocess.CompletedProcess(args[0], 0, "", "")))
         manager._storage_nodes = {node.id: node for node in nodes}
         manager.refresh = lambda: True
+        manager._capabilities = {"findmnt": True}
         return manager
 
     def test_eject_rejects_non_disk(self):
