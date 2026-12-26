@@ -67,7 +67,7 @@ Make the richer storage inventory comprehensible and navigable. Retain a keyboar
 
 The former partition-card grid has been replaced with a keyboard-first storage console. Initial inventory discovery is now launched after the TUI mounts, so users see the loading state rather than waiting through a synchronous pre-launch scan.
 
-- **Overview:** top-level device count, storage-layer count, mount-instance count, aggregate top-level capacity, and known health warnings.
+- **Overview:** top-level device count, storage-layer count, mount-instance count, largest root-node capacity (without summing potentially overlapping layers), and known health warnings.
 - **Topology:** a Textual tree built from the structured inventory. Parent/child relationships are shown hierarchically; backing-device and holder relationships remain explicitly identified as separate relationships in the detail view rather than being falsely represented as a single-parent tree.
 - **Details:** selected-node identity, block capacity, device class, read-only/removable/rotational attributes, filesystem identity and capacity, mount targets, parent/children, backing devices, and holders.
 - **State separation:** filesystem utilisation and available capacity are distinct from physical-device health. Unknown and unqueried telemetry are not rendered as healthy.
