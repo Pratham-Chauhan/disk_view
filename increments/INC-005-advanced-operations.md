@@ -22,7 +22,7 @@ Add useful operational actions only after inventory and state modelling are trus
 
 ## Delivery record
 
-Final verification: [GitHub Actions run 51924617026](https://github.com/zharia/disk_view/actions/runs/51924617026) passed on Python 3.10, 3.11, 3.12 and 3.13. Each job ran **66 tests** successfully.
+Final verification: [GitHub Actions run 51924711063](https://github.com/zharia/disk_view/actions/runs/51924711063) passed on Python 3.10, 3.11, 3.12 and 3.13. Each job ran **66 tests** successfully.
 
 ### Sprint 1 — Operation framework and threat model — Complete
 - Defined target, precondition, privilege, side-effect and verification contracts for every implemented operation.
