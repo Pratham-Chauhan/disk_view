@@ -1,6 +1,7 @@
 import json
 import subprocess
 import sys
+import threading
 import unittest
 from unittest.mock import patch
 
@@ -224,6 +225,32 @@ class EmptyInventoryTuiTests(unittest.IsolatedAsyncioTestCase):
                     await pilot.pause(0.2)
                     self.assertEqual(app.b_idx, 0)
                     self.assertEqual(app.p_idx, 0)
+        finally:
+            manager._block_devices = original_devices
+            manager._partitions = original_partitions
+
+
+    async def test_manual_inventory_refresh_runs_off_ui_thread(self):
+        manager = disk_tui.device_manager
+        original_devices = manager._block_devices
+        original_partitions = manager._partitions
+        manager._block_devices = []
+        manager._partitions = {}
+        ui_thread = threading.get_ident()
+        refresh_threads = []
+        completed = threading.Event()
+        def refresh():
+            refresh_threads.append(threading.get_ident())
+            completed.set()
+            return True
+        try:
+            with patch.object(manager, "refresh", refresh):
+                app = disk_tui.DiskTuiApp()
+                async with app.run_test() as pilot:
+                    await pilot.press("r")
+                    await pilot.pause(0.2)
+                    self.assertTrue(completed.wait(1))
+                    self.assertNotEqual(refresh_threads[0], ui_thread)
         finally:
             manager._block_devices = original_devices
             manager._partitions = original_partitions
