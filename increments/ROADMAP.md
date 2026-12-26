@@ -20,7 +20,7 @@ Evolve Disk View from a compact disk-and-partition TUI into a dependable **stora
 INC-001 is complete and M0 has passed. The Linux CI matrix (Python 3.10–3.13) verifies dependency installation, application compilation, the regression suite, read-only host inventory discovery, and empty-inventory TUI behaviour. The app must not crash on an empty device list, misstate capacity, lose selection unpredictably, or claim an operation succeeded when observed system state disagrees.
 
 ### M1 — Trustworthy storage inventory
-Delivered by INC-002. Inventory derives from structured system interfaces, represents layered devices, and degrades gracefully when optional utilities or permissions are absent.
+INC-002 is complete and M1 has passed. Inventory derives from structured system interfaces, represents layered devices and mount instances, and degrades gracefully when optional utilities or permissions are absent. The Python 3.10–3.13 CI matrix passed all 40 tests.
 
 ### M2 — Usable storage console
 Delivered by INC-003. The overview answers what storage exists, how it is connected, how full it is, and whether anything is unhealthy without requiring traversal of every partition.
@@ -43,4 +43,4 @@ Delivered by INC-005. Supported operations have explicit preconditions, confirma
 
 ## Scope discipline
 
-The next target is INC-002 — Storage topology and intelligence. Preserve the correctness guarantees established in M0; defer UI redesign, directory scanning, and advanced management to their planned increments.
+The next target is INC-003 — TUI interaction and storage overview. Preserve the correctness and inventory guarantees established in M0/M1; defer directory scanning and advanced management to their planned increments.
