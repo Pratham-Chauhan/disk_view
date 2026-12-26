@@ -131,6 +131,29 @@ class DeviceManagerTests(unittest.TestCase):
         ])
         self.assertFalse(part.is_mounted)
 
+    def test_unmount_fails_closed_when_preflight_inventory_is_unavailable(self):
+        manager = DeviceManager(runner=lambda *a, **k: self.fail("must not execute"))
+        manager.refresh = lambda: False
+        manager._last_error = "lsblk unavailable"
+        part = PartitionInfo(name="sda1", path="/dev/sda1", type="ext4",
+                             disk_parent="sda", mount_points=["/mnt/a"])
+        ok, message = manager.umount_partition(part)
+        self.assertFalse(ok)
+        self.assertIn("Cannot verify current storage state", message)
+
+    def test_unmount_ignores_stale_targets_when_fresh_inventory_is_unmounted(self):
+        manager = DeviceManager(runner=lambda *a, **k: self.fail("must not execute"))
+        manager.refresh = lambda: True
+        part = PartitionInfo(name="sda1", path="/dev/sda1", type="ext4",
+                             disk_parent="sda", mount_points=["/mnt/stale"])
+        manager._fetch_partitions = lambda _disk: [
+            PartitionInfo(name="sda1", path="/dev/sda1", type="ext4", disk_parent="sda")
+        ]
+        ok, message = manager.umount_partition(part)
+        self.assertFalse(ok)
+        self.assertIn("no longer mounted", message)
+        self.assertFalse(part.is_mounted)
+
     def test_unmount_failure_does_not_clear_observed_mount(self):
         def runner(args, **kwargs):
             raise subprocess.CalledProcessError(1, args, stderr="target is busy")
