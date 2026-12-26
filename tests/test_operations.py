@@ -238,6 +238,16 @@ class MountTargetSafetyTests(unittest.TestCase):
         self.assertIn("findmnt inventory is unavailable", message)
         self.assertEqual(self.calls, [])
 
+    def test_mount_aborts_if_filesystem_identity_changes_after_confirmation(self):
+        self.manager._fetch_partitions = lambda _disk: [
+            PartitionInfo(name="sdb1", path="/dev/sdb1", type="ext4", uuid="changed-id",
+                          disk_parent="sdb", node_id="dev:8:17")
+        ]
+        ok, message = self.manager.mount_partition(self.part)
+        self.assertFalse(ok)
+        self.assertIn("changed since confirmation", message)
+        self.assertEqual(self.calls, [])
+
 
 class ConvenienceOperationTests(unittest.TestCase):
     def test_open_mount_point_rejects_missing_target(self):
