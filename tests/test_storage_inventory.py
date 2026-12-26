@@ -190,6 +190,9 @@ class StructuredInventoryTests(unittest.TestCase):
         self.assertTrue(manager.refresh(), manager.last_error)
         self.assertEqual(len(manager.storage_nodes), 5)
         self.assertEqual(manager.mounts, [])
+        self.assertFalse(manager.capabilities["blkid"])
+        self.assertFalse(manager.capabilities["findmnt"])
+        self.assertEqual(len(manager.warnings), 2)
 
     def test_lsblk_malformed_output_preserves_last_good_snapshot(self):
         calls = {"count": 0}
