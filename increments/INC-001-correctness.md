@@ -1,6 +1,6 @@
 # INC-001 — Correctness and reliability
 
-**Status:** Planned  
+**Status:** Implemented; integration verification outstanding  
 **Priority:** First  
 **Target milestone:** M0 — Baseline correctness
 
@@ -57,10 +57,10 @@ Make the existing application trustworthy before adding capabilities. Correct si
 ### Sprint 1 — Establish domain correctness
 
 **Deliverables**
-- [ ] Implement unambiguous capacity fields and derived values.
-- [ ] Correct sector/byte conversion assumptions.
-- [ ] Correct the filter threshold mismatch.
-- [ ] Add tests for normal, zero, unknown, reserved-space, and boundary cases.
+- [x] Implement unambiguous capacity fields and derived values.
+- [x] Verify and document the diskinfo 512-byte-block contract; centralise conversion.
+- [x] Correct the HIDE_EXTRA threshold to 100 MiB and align the binding label.
+- [x] Add normal, zero, unknown, reserved-space, and capacity-basis regression tests.
 
 **Acceptance criteria**
 - No calculation subtracts filesystem free bytes from partition capacity.
@@ -72,10 +72,10 @@ Make the existing application trustworthy before adding capabilities. Correct si
 ### Sprint 2 — Make navigation and refresh total
 
 **Deliverables**
-- [ ] Guard empty device/partition collections.
-- [ ] Reconcile selection after refresh and filtering.
-- [ ] Handle devices and partitions disappearing between selection and action.
-- [ ] Remove direct terminal print calls from application interaction paths.
+- [x] Guard empty device/partition collections and missing selection paths.
+- [x] Reconcile selection by partition path after refresh and choose a visible fallback.
+- [x] Re-query inventory after mount/unmount and make stale/missing selection actions harmless.
+- [x] Remove active diagnostic prints from TUI paths.
 
 **Acceptance criteria**
 - Empty inventory does not raise during startup, navigation, refresh, or quit.
@@ -86,10 +86,10 @@ Make the existing application trustworthy before adding capabilities. Correct si
 ### Sprint 3 — Make mount state authoritative
 
 **Deliverables**
-- [ ] Rework mount/unmount around observed mount targets.
-- [ ] Re-query system mount state after attempted operations.
-- [ ] Preserve truthful state on command failure or partial success.
-- [ ] Introduce consistent subprocess error handling and timeouts.
+- [x] Use findmnt-derived mount targets and unmount by target, including multiple targets.
+- [x] Re-query partition state after successful and failed mount/unmount attempts.
+- [x] Preserve observed mounts and report remaining targets or command errors.
+- [x] Centralise privileged command execution with bounded timeouts and common error reporting.
 
 **Acceptance criteria**
 - UI state derives from system state after an operation, not optimistic local mutation.
@@ -101,10 +101,10 @@ Make the existing application trustworthy before adding capabilities. Correct si
 ### Sprint 4 — Decouple enrichment and close M0
 
 **Deliverables**
-- [ ] Remove synchronous SMART probing from base discovery.
-- [ ] Make optional metadata enrichment non-blocking and permission-aware.
-- [ ] Add regression coverage and update user/developer documentation.
-- [ ] Record an M0 verification report in this directory.
+- [x] Remove SMART probing from base discovery; no sudo or smartctl call is made during inventory refresh.
+- [x] Retain model-family probing only as an explicit optional helper; it is not invoked by discovery.
+- [x] Add isolated regression tests and update usage/prerequisite documentation.
+- [x] Record implementation and verification limits below.
 
 **Acceptance criteria**
 - Basic inventory completes without smartmontools and without sudo prompting.
@@ -123,7 +123,36 @@ Make the existing application trustworthy before adding capabilities. Correct si
 
 ## Completion record
 
-- **Implementation commits:** pending
-- **Tests and commands run:** pending
-- **M0 result:** pending
-- **Known limitations:** pending
+### Implemented
+
+- Filesystem capacity, free blocks, and unprivileged available bytes are distinct fields. Used bytes and percentages are derived only from filesystem total and filesystem free blocks; partition capacity is never mixed into that calculation.
+- The diskinfo API contract was checked against its published documentation: disk and partition sizes are returned in 512-byte blocks. The conversion is therefore explicit, centralised, and covered by a unit test.
+- Filesystem accounting uses `statvfs` at an observed mount target to obtain `f_blocks`, `f_bfree`, and `f_bavail`. If those measurements are unavailable, usage is shown as unavailable rather than fabricated.
+- Filesystem discovery no longer filters out unrecognised types. The closed `BlockDevice.type` literal was removed so unfamiliar device classes do not fail model validation.
+- Mount targets are discovered with `findmnt`; mount/unmount results are reconciled against observed state. Multiple mount targets are handled individually.
+- Base discovery no longer calls `sudo smartctl`; SMART enrichment is not a prerequisite for the inventory.
+- Empty navigation, stale selections, hidden selections, and refresh reconciliation are guarded. Unknown usage bars are suppressed.
+- Active TUI diagnostics no longer write directly to stdout.
+
+### Regression coverage
+
+The new `tests/test_correctness.py` covers filesystem-versus-partition accounting, reserved space, zero and unknown values, block-unit conversion, multiple mount targets, missing `findmnt`, verified mount success, unobserved mount success, permission errors, timeout/missing-command handling, multi-target unmount, busy-target failure, unsupported swap mounting, and base discovery without SMART enrichment.
+
+### Verification record
+
+- **Local command:** `python -m unittest discover -s tests -v`
+- **Result:** 15 isolated regression cases passed in the available local harness.
+- **Environment limitation:** this execution environment did not have `diskinfo` or `textual` installed and could not reach package indexes. The unit harness supplied a minimal import stub for diskinfo; it did not exercise real udev discovery, findmnt integration against host devices, or a live Textual session. No real mount or unmount was performed.
+- **CI:** no repository Actions workflow was present in the inspected tree, so no remote CI result is claimed.
+
+### M0 result
+
+**Implementation complete; final host integration verification remains outstanding.** The code and regression suite are committed, but M0 should not be represented as fully environment-verified until the project is installed with its declared dependencies and exercised on a Linux host. This is a verification limitation, not a reason to weaken the acceptance criteria.
+
+### Known limitations
+
+- `findmnt` and `statvfs` are Linux system interfaces and require a functioning host mount namespace.
+- When a filesystem is not mounted, filesystem capacity/usage is intentionally unknown; partition capacity remains separately available.
+- Model-family SMART enrichment is currently absent from the default UI and discovery path. A later optional health-enrichment increment can add it without blocking inventory.
+- The current model exposes the first mount target as the legacy `mount_point` field while retaining the complete `mount_points` collection.
+- No full topology support for LVM, RAID, LUKS, ZFS, or other layered storage is claimed by this increment.
