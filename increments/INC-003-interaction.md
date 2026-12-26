@@ -1,6 +1,6 @@
 # INC-003 — TUI interaction and storage overview
 
-**Status:** Active  
+**Status:** Complete — M2 passed  
 **Depends on:** INC-002 / M1  
 **Target milestone:** M2 — Usable storage console
 
@@ -80,5 +80,5 @@ The former partition-card grid has been replaced with a keyboard-first storage c
 ### Verification
 
 - Automated TUI tests cover empty-inventory startup/navigation/refresh, background refresh, topology construction, node-detail updates, search, sorting and non-mutation of the inventory.
-- The final CI matrix passed on Python 3.10–3.13: **47 tests passed**. See [GitHub Actions run 51922498123](https://github.com/zharia/disk_view/actions/runs/51922498123). The final startup-discovery adjustment is undergoing its own CI run.
+- The final CI matrix passed on Python 3.10–3.13: **47 tests passed**. See [GitHub Actions run 51922624987](https://github.com/zharia/disk_view/actions/runs/51922624987).
 - No directory usage scanning or destructive storage-management capability has been introduced.
