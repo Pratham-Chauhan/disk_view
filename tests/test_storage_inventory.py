@@ -216,6 +216,20 @@ class StructuredInventoryTests(unittest.TestCase):
         filesystem = next(fs for fs in manager.filesystems if fs.uuid == "fs-root")
         self.assertEqual(set(filesystem.mount_targets), {"/", "/mnt/root-view"})
 
+
+    def test_encryption_and_lvm_signatures_are_not_misclassified_as_filesystems(self):
+        payload = {"blockdevices": [
+            {"name": "sda", "path": "/dev/sda", "type": "disk", "size": 1000,
+             "maj:min": "8:0", "children": [
+                {"name": "sda1", "path": "/dev/sda1", "type": "part",
+                 "pkname": "sda", "size": 1000, "maj:min": "8:1",
+                 "fstype": "crypto_LUKS", "uuid": "luks-container"}]},
+        ]}
+        manager = self.manager(lsblk=payload, findmnt={"filesystems": []}, blkid="")
+        self.assertTrue(manager.refresh())
+        self.assertEqual(manager.storage_nodes["8:1"].filesystem_type, "crypto_luks")
+        self.assertEqual(manager.filesystems, [])
+
     def test_sysfs_relationships_are_retained(self):
         manager = DeviceManager(runner=lambda *a, **k: None)
         node = StorageNode(id="253:0", name="dm-0", kernel_name="dm-0")
