@@ -236,12 +236,15 @@ class DeviceManager:
     def _read_sysfs_edges(self, node):
         """Supplement lsblk's display tree with sysfs holder/slave relationships."""
         base = os.path.join("/sys/class/block", node.kernel_name or node.name)
+        complete = True
         for relation, field in (("slaves", "backing_devices"), ("holders", "holders")):
             try:
                 names = sorted(os.listdir(os.path.join(base, relation)))
             except OSError:
                 names = []
+                complete = False
             setattr(node, field, names)
+        node.topology_complete = complete
 
     def _parse_nodes(self, payload, blkid_records):
         nodes: Dict[str, StorageNode] = {}
@@ -721,6 +724,11 @@ class DeviceManager:
         ):
             return False, "The selected disk changed or disappeared during refresh; select it again."
 
+        if not self.capabilities.get("findmnt", False):
+            return False, "Cannot verify mounted filesystems because findmnt inventory is unavailable."
+        if not node.topology_complete:
+            return False, "Cannot verify the complete storage relationship graph; power-off was not attempted."
+
         transport = (node.transport or "").casefold()
         if node.removable is not True and transport != "usb":
             return False, "Safe power-off is supported only for disks identified as removable or USB."
@@ -742,8 +750,16 @@ class DeviceManager:
                 )
             # Children represent the lsblk/partition tree. Holders represent
             # upper layers (for example device-mapper) that depend on this node.
-            pending.extend(current.children)
-            pending.extend(current.holders)
+            if not current.topology_complete:
+                return False, f"Cannot verify the complete storage graph at {current.path or current.name}; power-off was not attempted."
+            edges = current.children + current.holders
+            unresolved = [edge for edge in edges if edge not in self._storage_nodes]
+            if unresolved:
+                return False, (
+                    f"Cannot verify storage relationship(s) {', '.join(unresolved)} "
+                    f"from {current.path or current.name}; power-off was not attempted."
+                )
+            pending.extend(edges)
 
         try:
             self._runner(
@@ -804,6 +820,8 @@ class DeviceManager:
             return False, "This partition does not have a supported mountable filesystem."
         if not self.refresh():
             return False, f"Cannot verify current storage state; mount was not attempted: {self.last_error}"
+        if not self.capabilities.get("findmnt", False):
+            return False, "Cannot verify current mount state because findmnt inventory is unavailable."
         current = next((
             candidate for candidate in self._fetch_partitions(part.disk_parent)
             if candidate.path == part.path
