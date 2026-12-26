@@ -75,6 +75,7 @@ class DeviceManagerTests(unittest.TestCase):
             calls.append(args)
             return subprocess.CompletedProcess(args, 0, "", "")
         manager = DeviceManager(runner=runner)
+        manager.refresh = lambda: True
         part = PartitionInfo(name="sda1", path="/dev/sda1", type="ext4",
                              disk_parent="sda", mount_points=["/mnt/a", "/mnt/a/nested", "/mnt/b"])
         manager._fetch_partitions = lambda _disk: [
@@ -94,6 +95,7 @@ class DeviceManagerTests(unittest.TestCase):
         def runner(args, **kwargs):
             raise subprocess.CalledProcessError(1, args, stderr="target is busy")
         manager = DeviceManager(runner=runner)
+        manager.refresh = lambda: True
         part = PartitionInfo(name="sda1", path="/dev/sda1", type="ext4",
                              disk_parent="sda", mount_points=["/mnt/a"])
         manager._fetch_partitions = lambda _disk: [
@@ -119,6 +121,7 @@ class DeviceManagerTests(unittest.TestCase):
             calls.append(args)
             return subprocess.CompletedProcess(args, 0, "", "")
         manager = DeviceManager(runner=runner)
+        manager.refresh = lambda: True
         part = PartitionInfo(name="sda1", path="/dev/sda1", type="ext4",
                              uuid="disk-id", disk_parent="sda")
         manager._fetch_partitions = lambda _disk: [
@@ -138,6 +141,7 @@ class DeviceManagerTests(unittest.TestCase):
         def runner(args, **kwargs):
             return subprocess.CompletedProcess(args, 0, "", "")
         manager = DeviceManager(runner=runner)
+        manager.refresh = lambda: True
         part = PartitionInfo(name="sda1", path="/dev/sda1", type="ext4", disk_parent="sda")
         manager._fetch_partitions = lambda _disk: [
             PartitionInfo(name="sda1", path="/dev/sda1", type="ext4", disk_parent="sda")
@@ -183,6 +187,32 @@ class DeviceManagerTests(unittest.TestCase):
         ok, message = manager.mount_partition(part)
         self.assertFalse(ok)
         self.assertIn("permission denied", message)
+
+
+    def test_mount_success_with_failed_inventory_refresh_is_unverified(self):
+        def runner(args, **kwargs):
+            if args[0] == "sudo":
+                return subprocess.CompletedProcess(args, 0, "", "")
+            return subprocess.CompletedProcess(args, 1, "", "lsblk unavailable")
+        manager = DeviceManager(runner=runner)
+        part = PartitionInfo(name="sda1", path="/dev/sda1", type="ext4", disk_parent="sda")
+        ok, message = manager.mount_partition(part)
+        self.assertFalse(ok)
+        self.assertIn("could not be verified", message)
+        self.assertFalse(part.is_mounted)
+
+    def test_unmount_success_with_failed_inventory_refresh_preserves_unknown_state(self):
+        def runner(args, **kwargs):
+            if args[0] == "sudo":
+                return subprocess.CompletedProcess(args, 0, "", "")
+            return subprocess.CompletedProcess(args, 1, "", "lsblk unavailable")
+        manager = DeviceManager(runner=runner)
+        part = PartitionInfo(name="sda1", path="/dev/sda1", type="ext4",
+                             disk_parent="sda", mount_points=["/mnt/a"])
+        ok, message = manager.umount_partition(part)
+        self.assertFalse(ok)
+        self.assertIn("could not be verified", message)
+        self.assertEqual(part.mount_points, ["/mnt/a"])
 
     def test_base_refresh_does_not_run_health_enrichment(self):
         calls = []
