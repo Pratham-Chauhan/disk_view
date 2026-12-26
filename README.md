@@ -57,10 +57,10 @@ Better visibility is a modest but meaningful contribution to better computing: i
 
 The correctness, structured-inventory and storage-console foundations are implemented. Planned work includes:
 
-- On-demand directory usage analysis to find where filesystem space is being consumed.
+- **On-demand filesystem usage analysis** — inspect mounted directory trees, rank large consumers, and compare apparent versus allocated file sizes.
 - Carefully guarded storage operations with explicit confirmation and verified outcomes.
 
-See the [development roadmap](increments/ROADMAP.md) and [increment plans](increments/README.md) for the delivery sequence, milestones, sprint scopes, and acceptance criteria. INC-001, INC-002 and INC-003 are complete; INC-004 is the next planned stage. Planned capabilities should not be mistaken for features already implemented.
+See the [development roadmap](increments/ROADMAP.md) and [increment plans](increments/README.md) for the delivery sequence, milestones, sprint scopes, and acceptance criteria. INC-001, INC-002 and INC-003 are complete. INC-004 now provides the first filesystem usage explorer; see its increment record for verification status. Planned capabilities should not be mistaken for features already implemented.
 
 ## Installation
 
@@ -133,9 +133,10 @@ disk-view
 | `r` | Refresh the storage inventory |
 | `p` | Expand or collapse all top-level branches |
 | `i` | Focus the selected-node details panel |
+| `u` | Open filesystem usage analysis for the selected mounted node |
 | `q` | Quit |
 
-The topology reflects the devices and filesystems detected by the host system. Search and sorting change only the displayed view, not the underlying inventory.
+The topology reflects the devices and filesystems detected by the host system. Search and sorting change only the displayed view, not the underlying inventory. Press `u` on a mounted filesystem node to launch a read-only directory scan. The usage view reports apparent and allocated sizes separately, skips nested mounts and symlinks, and supports `c` to cancel, `r` to rescan, and `Esc` to return.
 
 ## Safety and operational notes
 
