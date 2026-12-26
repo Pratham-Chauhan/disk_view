@@ -562,7 +562,6 @@ class DiskTuiApp(App):
 
 
 def main():
-    device_manager.refresh()
     DiskTuiApp().run()
 
 
