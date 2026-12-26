@@ -671,6 +671,50 @@ class DeviceManager:
     def _run_privileged(self, args):
         return self._runner(["sudo", *args], capture_output=True, text=True, timeout=15, check=True)
 
+    def eject_device(self, node_id: str) -> Tuple[bool, str]:
+        """Power off an explicitly selected removable/USB disk via udisks2.
+
+        Refuses disks with mounted descendants. Success is accepted only when a
+        subsequent inventory refresh no longer reports the selected device.
+        """
+        node = self._storage_nodes.get(node_id)
+        if node is None or node.node_type.lower() != "disk" or not node.path:
+            return False, "Select a detected physical disk before requesting eject."
+        transport = (node.transport or "").casefold()
+        if node.removable is not True and transport not in {"usb"}:
+            return False, "Safe power-off is supported only for disks identified as removable or USB."
+        descendants = set()
+        pending = list(node.children)
+        while pending:
+            identity = pending.pop()
+            if identity in descendants:
+                continue
+            descendants.add(identity)
+            child = self._storage_nodes.get(identity)
+            if child is not None:
+                pending.extend(child.children)
+                if child.mount_points:
+                    return False, (
+                        f"Cannot power off {node.path}: descendant {child.path or child.name} "
+                        f"is mounted at {', '.join(child.mount_points)}."
+                    )
+        if node.mount_points:
+            return False, f"Cannot power off {node.path}: it is mounted at {', '.join(node.mount_points)}."
+        try:
+            self._runner(
+                ["udisksctl", "power-off", "--block-device", node.path],
+                capture_output=True, text=True, timeout=30, check=True,
+            )
+        except (subprocess.SubprocessError, OSError) as error:
+            return False, self._error_message(error)
+        if not self.refresh():
+            return False, f"Power-off was requested, but device removal could not be verified: {self.last_error}"
+        if node_id in self._storage_nodes or any(
+            current.path == node.path for current in self._storage_nodes.values()
+        ):
+            return False, "Power-off command completed, but the device remains in the refreshed inventory."
+        return True, ""
+
     def mount_partition(self, part) -> Tuple[bool, str]:
         if part.is_mounted:
             return True, "Already mounted."
