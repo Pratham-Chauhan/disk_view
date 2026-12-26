@@ -114,6 +114,18 @@ class StructuredInventoryTests(unittest.TestCase):
         self.assertIn("/", root.mount_points)
         self.assertTrue(any(fs.uuid == "fs-root" for fs in manager.filesystems))
 
+
+    def test_unrecognised_block_node_type_is_retained(self):
+        payload = {"blockdevices": [
+            {"name": "future0", "path": "/dev/future0", "type": "future-layer",
+             "size": 4096, "maj:min": "240:0"}
+        ]}
+        manager = self.manager(lsblk=payload, findmnt={"filesystems": []}, blkid="")
+        self.assertTrue(manager.refresh())
+        node = manager.storage_nodes["dev:240:0"]
+        self.assertEqual(node.node_type, "future-layer")
+        self.assertEqual(manager.block_devices[0].type, "FUTURE-LAYER")
+
     def test_unknown_filesystem_and_unusual_node_types_are_retained(self):
         manager = self.manager()
         self.assertTrue(manager.refresh())
