@@ -327,6 +327,8 @@ class DiskTuiApp(App):
             capacity_warning = "Filesystem used capacity is negative."
         elif total is not None and used is not None and used > total:
             capacity_warning = "Filesystem used capacity exceeds total capacity."
+        elif node.filesystem_use_percent is not None and not 0 <= node.filesystem_use_percent <= 100:
+            capacity_warning = "Reported filesystem utilisation is outside the 0–100% range."
         elif available is not None and (
             available < 0 or (total is not None and available > total)
             or (total is not None and used is not None and available > total - used)
