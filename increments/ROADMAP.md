@@ -41,6 +41,10 @@ INC-005 is complete and M4 has passed. Disk View provides confirmed mount/unmoun
 - **Testability:** parsing and domain logic have fixture-driven tests; subprocess boundaries are mocked; host integration tests are explicitly gated.
 - **Documentation:** user-visible behaviour, dependencies, key bindings, and limitations remain accurate.
 
+## Post-audit quality gate
+
+The cross-increment hardening pass is complete. CI now passes **86 tests** on Python 3.10–3.13, runs selected Ruff static checks, builds wheel and source distributions, and smoke-imports the built wheel. The original M0–M4 test counts above remain historical milestone records; the post-audit matrix is the current cross-increment verification baseline. See [AUDIT-INC-001-005.md](AUDIT-INC-001-005.md) for resolved findings and residual environment limitations.
+
 ## Scope discipline
 
 The five planned increments have been delivered, and the post-delivery hardening audit is closed. The immediate product state is a hardened inspection and controlled-operations baseline. Further capabilities should be separately scoped; filesystem repair, formatting, partitioning, RAID/LVM mutation and encryption changes remain behind an independent safety/design approval gate.
