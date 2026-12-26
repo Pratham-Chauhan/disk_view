@@ -1,6 +1,6 @@
 # INC-005 — Advanced and safe storage operations
 
-**Status:** Planned  
+**Status:** Active — Sprint 1 / operation contracts and safety review  
 **Depends on:** INC-001 / M0 and INC-002 / M1  
 **Target milestone:** M4 — Controlled storage management
 
@@ -35,7 +35,8 @@ Potential operations, subject to per-operation design and safety review:
 
 ### Sprint 1 — Operation framework and threat model
 **Deliverables**
-- [ ] Operation contract, precondition/result model, privilege boundary, confirmation patterns, diagnostic presentation.
+- [x] Operation contract and target/risk model defined for convenience actions, mount lifecycle, kernel diagnostics and removable-device power-off.
+- [ ] Confirmation patterns and verification are being implemented; maintenance integrations remain behind a separate approval gate.
 
 **Acceptance criteria**
 - Every proposed action has documented target, risk, privilege, and verification semantics.
