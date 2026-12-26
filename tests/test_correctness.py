@@ -100,5 +100,63 @@ class DeviceManagerTests(unittest.TestCase):
         self.assertIn("supported mountable", message)
 
 
+    def test_mount_success_is_verified_against_observed_mount_table(self):
+        calls = []
+        def runner(args, **kwargs):
+            calls.append(args)
+            return subprocess.CompletedProcess(args, 0, "", "")
+        manager = DeviceManager(disk_info=object(), runner=runner)
+        part = PartitionInfo(name="sda1", path="/dev/sda1", type="ext4",
+                             uuid="disk-id", disk_parent="sda")
+        manager._fetch_partitions = lambda _disk: [
+            PartitionInfo(name="sda1", path="/dev/sda1", type="ext4", uuid="disk-id",
+                          disk_parent="sda", mount_points=["/mnt/disk-id"])
+        ]
+        ok, message = manager.mount_partition(part)
+        self.assertTrue(ok)
+        self.assertEqual(message, "")
+        self.assertEqual(calls, [
+            ["sudo", "mkdir", "-p", "/mnt/disk-id"],
+            ["sudo", "mount", "/dev/sda1", "/mnt/disk-id"],
+        ])
+        self.assertEqual(part.mount_points, ["/mnt/disk-id"])
+
+    def test_mount_command_success_without_observed_mount_is_failure(self):
+        def runner(args, **kwargs):
+            return subprocess.CompletedProcess(args, 0, "", "")
+        manager = DeviceManager(disk_info=object(), runner=runner)
+        part = PartitionInfo(name="sda1", path="/dev/sda1", type="ext4", disk_parent="sda")
+        manager._fetch_partitions = lambda _disk: [
+            PartitionInfo(name="sda1", path="/dev/sda1", type="ext4", disk_parent="sda")
+        ]
+        ok, message = manager.mount_partition(part)
+        self.assertFalse(ok)
+        self.assertIn("not present", message)
+        self.assertFalse(part.is_mounted)
+
+    def test_mount_timeout_is_reported_without_claiming_success(self):
+        def runner(args, **kwargs):
+            raise subprocess.TimeoutExpired(args, 15)
+        manager = DeviceManager(disk_info=object(), runner=runner)
+        part = PartitionInfo(name="sda1", path="/dev/sda1", type="ext4", disk_parent="sda")
+        manager._fetch_partitions = lambda _disk: [
+            PartitionInfo(name="sda1", path="/dev/sda1", type="ext4", disk_parent="sda")
+        ]
+        ok, message = manager.mount_partition(part)
+        self.assertFalse(ok)
+        self.assertIn("timed out", message)
+
+    def test_missing_mount_command_is_reported(self):
+        def runner(args, **kwargs):
+            raise FileNotFoundError("sudo")
+        manager = DeviceManager(disk_info=object(), runner=runner)
+        part = PartitionInfo(name="sda1", path="/dev/sda1", type="ext4", disk_parent="sda")
+        manager._fetch_partitions = lambda _disk: [
+            PartitionInfo(name="sda1", path="/dev/sda1", type="ext4", disk_parent="sda")
+        ]
+        ok, message = manager.mount_partition(part)
+        self.assertFalse(ok)
+        self.assertIn("sudo", message)
+
 if __name__ == "__main__":
     unittest.main()
