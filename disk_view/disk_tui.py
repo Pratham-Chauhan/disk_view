@@ -358,12 +358,16 @@ class DiskTuiApp(App):
 
     def _navigate_to(self, new_b_idx: int, new_p_idx: int) -> None:
 
-        self.current_selected.remove_class("selected")
+        current = self.query_one_optional(f"#p_{self.b_idx}_{self.p_idx}", PartBox)
+        if current is not None:
+            current.remove_class("selected")
 
         self.b_idx = new_b_idx
         self.p_idx = new_p_idx
 
-        target = self.current_selected
+        target = self.query_one_optional(f"#p_{self.b_idx}_{self.p_idx}", PartBox)
+        if target is None:
+            return
         target.add_class("selected")
         target.scroll_visible() # focus selected
 
