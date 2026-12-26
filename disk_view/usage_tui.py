@@ -63,7 +63,8 @@ class UsageScreen(Screen):
 
     def on_unmount(self):
         self._cancel_event.set()
-\n    def _report_progress(self, files, directories):
+
+    def _report_progress(self, files, directories):
         try:
             self.app.call_from_thread(self._set_progress, files, directories)
         except RuntimeError:
