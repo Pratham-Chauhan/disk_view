@@ -17,7 +17,7 @@ Evolve Disk View from a compact disk-and-partition TUI into a dependable **stora
 ## Milestones
 
 ### M0 — Baseline correctness
-Delivered by INC-001. The app must not crash on an empty device list, misstate capacity, lose selection unpredictably, or claim an operation succeeded when observed system state disagrees.
+INC-001 implementation is complete; host integration verification remains outstanding. The app must not crash on an empty device list, misstate capacity, lose selection unpredictably, or claim an operation succeeded when observed system state disagrees.
 
 ### M1 — Trustworthy storage inventory
 Delivered by INC-002. Inventory derives from structured system interfaces, represents layered devices, and degrades gracefully when optional utilities or permissions are absent.
@@ -37,7 +37,7 @@ Delivered by INC-005. Supported operations have explicit preconditions, confirma
 - **Resilience:** missing commands, permissions, device changes, malformed output, and timeouts do not crash the TUI.
 - **Safety:** discovery is read-only; operations are explicit; no automatic formatting, repair, wiping, or partition changes.
 - **Responsiveness:** slow external commands do not freeze navigation or prevent cancellation/quit.
-- **Portability:** no blanket 512-byte-sector assumption and no closed filesystem allow-list that hides unfamiliar devices.
+- **Portability:** unit conversions follow explicit source-API contracts (not assumed hardware sector sizes), and unfamiliar filesystem types are not silently filtered out.
 - **Testability:** parsing and domain logic have fixture-driven tests; subprocess boundaries are mocked; host integration tests are explicitly gated.
 - **Documentation:** user-visible behaviour, dependencies, key bindings, and limitations remain accurate.
 
