@@ -71,7 +71,7 @@ See the [development roadmap](increments/ROADMAP.md) and [increment plans](incre
 
 - Linux
 - Python 3.10 or later
-- `lsblk`, `findmnt`, and `blkid` from util-linux for storage discovery
+- `lsblk` from util-linux (required); `findmnt` and `blkid` are recommended optional discovery enrichments
 - The Python dependencies declared in `pyproject.toml`
 
 The application currently uses:
