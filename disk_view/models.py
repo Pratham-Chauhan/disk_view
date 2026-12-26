@@ -41,6 +41,8 @@ class StorageNode(BaseModel):
     parent_name: str = ""
     parent_id: Optional[str] = None
     children: list[str] = Field(default_factory=list)
+    backing_devices: list[str] = Field(default_factory=list)
+    holders: list[str] = Field(default_factory=list)
     model: str = ""
     vendor: str = ""
     serial: str = ""
