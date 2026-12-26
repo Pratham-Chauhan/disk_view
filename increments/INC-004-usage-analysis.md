@@ -1,6 +1,6 @@
 # INC-004 — Filesystem usage analysis
 
-**Status:** Implementation complete; CI verification pending  
+**Status:** Complete — M3 passed  
 **Depends on:** INC-002 / M1; INC-003 / M2  
 **Target milestone:** M3 — Actionable capacity insight
 
@@ -45,7 +45,7 @@ Help users understand what consumes space on mounted filesystems. Provide an on-
 - Added tests/test_usage.py for nested aggregation, symlink safety, same-device nested mount boundaries, hard links, sparse files, cancellation, entry limits and missing roots.
 - Interactive scan bound: 50,000 entries. This bounds scan work and the number of rows subsequently materialised by the TUI.
 - Updated README controls, feature description and usage instructions.
-- CI matrix result will be recorded below after the new commit set completes.
+- GitHub Actions run [51923733059](https://github.com/zharia/disk_view/actions/runs/51923733059) passed on Python 3.10, 3.11, 3.12 and 3.13; **55 tests passed** in each matrix job.
 
 ## Measurement semantics and limitations
 
@@ -68,7 +68,7 @@ Help users understand what consumes space on mounted filesystems. Provide an on-
 - [x] Permission and race errors are represented without aborting sibling traversal.
 - [x] Scanning is on-demand and runs off the TUI thread.
 - [x] Interactive scans are bounded and no privileged access is required.
-- [ ] Python 3.10–3.13 CI matrix passes on the final documented commit.
+- [x] Python 3.10–3.13 CI matrix passes on the implementation commit; 55 tests passed on each version.
 
 ## Explicitly out of scope
 
