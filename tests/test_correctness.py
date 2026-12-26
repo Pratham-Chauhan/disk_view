@@ -57,7 +57,7 @@ class DeviceManagerTests(unittest.TestCase):
                         {"target": "/mnt/b"},
                     ]
                 }), "")
-        manager = DeviceManager(disk_info=object(), runner=Runner())
+        manager = DeviceManager(runner=Runner())
         self.assertEqual(manager._mount_targets("/dev/sda1"),
                          ["/mnt/a", "/mnt/a/nested", "/mnt/b"])
 
@@ -69,7 +69,7 @@ class DeviceManagerTests(unittest.TestCase):
     def test_mount_target_missing_command_is_nonfatal(self):
         def runner(*args, **kwargs):
             raise FileNotFoundError("findmnt")
-        manager = DeviceManager(disk_info=object(), runner=runner)
+        manager = DeviceManager(runner=runner)
         self.assertEqual(manager._mount_targets("/dev/sda1"), [])
 
     def test_unmount_uses_mount_targets_and_reconciles_observed_state(self):
@@ -77,7 +77,7 @@ class DeviceManagerTests(unittest.TestCase):
         def runner(args, **kwargs):
             calls.append(args)
             return subprocess.CompletedProcess(args, 0, "", "")
-        manager = DeviceManager(disk_info=object(), runner=runner)
+        manager = DeviceManager(runner=runner)
         part = PartitionInfo(name="sda1", path="/dev/sda1", type="ext4",
                              disk_parent="sda", mount_points=["/mnt/a", "/mnt/a/nested", "/mnt/b"])
         manager._fetch_partitions = lambda _disk: [
@@ -86,7 +86,7 @@ class DeviceManagerTests(unittest.TestCase):
         ok, message = manager.umount_partition(part)
         self.assertTrue(ok)
         self.assertEqual(message, "")
-        self.assertEqual(calls, [
+        self.assertEqual([call for call in calls if call[0] == "sudo"], [
             ["sudo", "umount", "/mnt/a/nested"],
             ["sudo", "umount", "/mnt/a"],
             ["sudo", "umount", "/mnt/b"],
@@ -96,7 +96,7 @@ class DeviceManagerTests(unittest.TestCase):
     def test_unmount_failure_does_not_clear_observed_mount(self):
         def runner(args, **kwargs):
             raise subprocess.CalledProcessError(1, args, stderr="target is busy")
-        manager = DeviceManager(disk_info=object(), runner=runner)
+        manager = DeviceManager(runner=runner)
         part = PartitionInfo(name="sda1", path="/dev/sda1", type="ext4",
                              disk_parent="sda", mount_points=["/mnt/a"])
         manager._fetch_partitions = lambda _disk: [
@@ -109,7 +109,7 @@ class DeviceManagerTests(unittest.TestCase):
         self.assertEqual(part.mount_points, ["/mnt/a"])
 
     def test_unsupported_filesystem_is_not_mounted(self):
-        manager = DeviceManager(disk_info=object(), runner=lambda *a, **k: self.fail("must not run"))
+        manager = DeviceManager(runner=lambda *a, **k: self.fail("must not run"))
         part = PartitionInfo(name="sda1", path="/dev/sda1", type="swap", disk_parent="sda")
         ok, message = manager.mount_partition(part)
         self.assertFalse(ok)
@@ -121,7 +121,7 @@ class DeviceManagerTests(unittest.TestCase):
         def runner(args, **kwargs):
             calls.append(args)
             return subprocess.CompletedProcess(args, 0, "", "")
-        manager = DeviceManager(disk_info=object(), runner=runner)
+        manager = DeviceManager(runner=runner)
         part = PartitionInfo(name="sda1", path="/dev/sda1", type="ext4",
                              uuid="disk-id", disk_parent="sda")
         manager._fetch_partitions = lambda _disk: [
@@ -131,7 +131,7 @@ class DeviceManagerTests(unittest.TestCase):
         ok, message = manager.mount_partition(part)
         self.assertTrue(ok)
         self.assertEqual(message, "")
-        self.assertEqual(calls, [
+        self.assertEqual([call for call in calls if call[0] == "sudo"], [
             ["sudo", "mkdir", "-p", "/mnt/disk-id"],
             ["sudo", "mount", "/dev/sda1", "/mnt/disk-id"],
         ])
@@ -140,7 +140,7 @@ class DeviceManagerTests(unittest.TestCase):
     def test_mount_command_success_without_observed_mount_is_failure(self):
         def runner(args, **kwargs):
             return subprocess.CompletedProcess(args, 0, "", "")
-        manager = DeviceManager(disk_info=object(), runner=runner)
+        manager = DeviceManager(runner=runner)
         part = PartitionInfo(name="sda1", path="/dev/sda1", type="ext4", disk_parent="sda")
         manager._fetch_partitions = lambda _disk: [
             PartitionInfo(name="sda1", path="/dev/sda1", type="ext4", disk_parent="sda")
@@ -153,7 +153,7 @@ class DeviceManagerTests(unittest.TestCase):
     def test_mount_timeout_is_reported_without_claiming_success(self):
         def runner(args, **kwargs):
             raise subprocess.TimeoutExpired(args, 15)
-        manager = DeviceManager(disk_info=object(), runner=runner)
+        manager = DeviceManager(runner=runner)
         part = PartitionInfo(name="sda1", path="/dev/sda1", type="ext4", disk_parent="sda")
         manager._fetch_partitions = lambda _disk: [
             PartitionInfo(name="sda1", path="/dev/sda1", type="ext4", disk_parent="sda")
@@ -165,7 +165,7 @@ class DeviceManagerTests(unittest.TestCase):
     def test_missing_mount_command_is_reported(self):
         def runner(args, **kwargs):
             raise FileNotFoundError("sudo")
-        manager = DeviceManager(disk_info=object(), runner=runner)
+        manager = DeviceManager(runner=runner)
         part = PartitionInfo(name="sda1", path="/dev/sda1", type="ext4", disk_parent="sda")
         manager._fetch_partitions = lambda _disk: [
             PartitionInfo(name="sda1", path="/dev/sda1", type="ext4", disk_parent="sda")
@@ -178,7 +178,7 @@ class DeviceManagerTests(unittest.TestCase):
     def test_permission_denial_is_reported_and_state_is_reconciled(self):
         def runner(args, **kwargs):
             raise subprocess.CalledProcessError(1, args, stderr="permission denied")
-        manager = DeviceManager(disk_info=object(), runner=runner)
+        manager = DeviceManager(runner=runner)
         part = PartitionInfo(name="sda1", path="/dev/sda1", type="ext4", disk_parent="sda")
         manager._fetch_partitions = lambda _disk: [
             PartitionInfo(name="sda1", path="/dev/sda1", type="ext4", disk_parent="sda")
@@ -187,22 +187,18 @@ class DeviceManagerTests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("permission denied", message)
 
-    def test_base_refresh_does_not_run_smart_enrichment(self):
-        class FakeBlock:
-            def get_name(self): return "sda"
-            def get_size_in_hrf(self, units=0): return (1.0, "TiB")
-            def get_model(self): return "Example disk"
-            def get_path(self): return "/dev/sda"
-            def get_type_str(self): return "SSD"
-            def get_size(self): return 2 * 1024 * 1024
-        class FakeDiskInfo:
-            def get_disk_list(self, sorting=True): return [FakeBlock()]
-        manager = DeviceManager(disk_info=FakeDiskInfo())
-        manager._fetch_partitions = lambda _disk: []
-        manager.refresh()
-        self.assertEqual(len(manager.block_devices), 1)
-        self.assertIsNone(manager.block_devices[0].model_family)
-
+    def test_base_refresh_does_not_run_health_enrichment(self):
+        calls = []
+        def runner(args, **kwargs):
+            calls.append(args[0])
+            if args[0] == "lsblk":
+                return subprocess.CompletedProcess(args, 0, json.dumps({"blockdevices": []}), "")
+            return subprocess.CompletedProcess(args, 1, "", "optional tool unavailable")
+        manager = DeviceManager(runner=runner)
+        self.assertTrue(manager.refresh())
+        self.assertEqual(calls, ["lsblk", "blkid", "findmnt"])
+        self.assertNotIn("smartctl", calls)
+        self.assertNotIn("nvme", calls)
 
     @unittest.skipUnless(sys.platform.startswith("linux"), "Disk View targets Linux")
     def test_read_only_host_inventory_smoke(self):
