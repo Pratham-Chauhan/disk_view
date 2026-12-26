@@ -1,6 +1,6 @@
 # INC-001 — Correctness and reliability
 
-**Status:** Implemented; integration verification outstanding  
+**Status:** Complete  
 **Priority:** First  
 **Target milestone:** M0 — Baseline correctness
 
@@ -136,18 +136,18 @@ Make the existing application trustworthy before adding capabilities. Correct si
 
 ### Regression coverage
 
-The new `tests/test_correctness.py` covers filesystem-versus-partition accounting, reserved space, zero and unknown values, block-unit conversion, multiple mount targets, missing `findmnt`, escaped mount-path decoding, verified mount success, unobserved mount success, permission errors, timeout/missing-command handling, multi-target unmount, busy-target failure, unsupported swap mounting, and base discovery without SMART enrichment.
+The new `tests/test_correctness.py` covers filesystem-versus-partition accounting, reserved space, zero and unknown values, block-unit conversion, multiple mount targets, missing `findmnt`, escaped mount-path decoding, verified mount success, unobserved mount success, permission errors, timeout/missing-command handling, multi-target unmount, busy-target failure, unsupported swap mounting, base discovery without SMART enrichment, read-only host inventory discovery, and empty-inventory TUI startup/navigation/refresh.
 
 ### Verification record
 
 - **Local command:** `python -m unittest discover -s tests -v`
-- **Result:** 17 isolated regression cases passed in the available local harness.
-- **Environment limitation:** this execution environment did not have `diskinfo` or `textual` installed and could not reach package indexes. The unit harness supplied a minimal import stub for diskinfo; it did not exercise real udev discovery, findmnt integration against host devices, or a live Textual session. No real mount or unmount was performed.
-- **CI:** no repository Actions workflow was present in the inspected tree, so no remote CI result is claimed.
+- **Local harness:** 17 domain regression cases passed using a minimal `diskinfo` import stub because the local execution environment lacked `diskinfo` and `textual`.
+- **GitHub Actions:** [run 51919337831](https://github.com/zharia/disk_view/actions/runs/51919337831) passed on Ubuntu for Python 3.10, 3.11, 3.12, and 3.13. Each matrix job installed the declared project dependencies, compiled the application and tests, and passed all 19 tests, including the read-only host inventory smoke test and empty-inventory Textual test.
+- **Environment limitation:** no real mount or unmount was performed; those operations are deliberately exercised only through mocked subprocess boundaries. The GitHub Actions Linux smoke test exercised real read-only device discovery and mount-table inspection.
 
 ### M0 result
 
-**Implementation complete; final host integration verification remains outstanding.** The code and regression suite are committed, but M0 should not be represented as fully environment-verified until the project is installed with its declared dependencies and exercised on a Linux host. This is a verification limitation, not a reason to weaken the acceptance criteria.
+**M0 passed.** Implementation, mocked failure-path coverage, empty-inventory TUI coverage, real read-only Linux inventory discovery, dependency installation, and the Python 3.10–3.13 CI matrix are complete. Mount and unmount mutations remain mocked by design; no host storage was changed during verification.
 
 ### Known limitations
 
