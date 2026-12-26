@@ -42,6 +42,15 @@ Footer {
     padding: 1;
 }
 
+#visual {
+    width: 42%;
+    height: 1fr;
+    border: round #285276;
+    background: #0d1822;
+    padding: 1;
+    overflow-y: auto;
+}
+
 #topology {
     width: 42%;
     height: 1fr;
