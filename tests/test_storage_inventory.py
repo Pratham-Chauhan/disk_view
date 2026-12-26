@@ -171,6 +171,22 @@ class StructuredInventoryTests(unittest.TestCase):
         self.assertEqual(len(lsblk_calls), 2)
         self.assertIn("MOUNTPOINT", lsblk_calls[1][-1])
 
+
+    def test_lsblk_falls_back_when_merge_option_is_unavailable(self):
+        calls = []
+        def runner(args, **kwargs):
+            calls.append(args)
+            if args[0] == "lsblk" and "--merge" in args:
+                return subprocess.CompletedProcess(args, 1, "", "unrecognized option --merge")
+            if args[0] == "lsblk":
+                return subprocess.CompletedProcess(args, 0, json.dumps({"blockdevices": []}), "")
+            return subprocess.CompletedProcess(args, 1, "", "optional")
+        manager = DeviceManager(runner=runner)
+        self.assertTrue(manager.refresh())
+        lsblk_calls = [call for call in calls if call[0] == "lsblk"]
+        self.assertEqual(len(lsblk_calls), 3)
+        self.assertNotIn("--merge", lsblk_calls[2])
+
     def test_mount_namespace_source_can_be_uuid(self):
         data = {"filesystems": [{
             "source": "UUID=fs-root", "sources": ["UUID=fs-root"],
@@ -300,6 +316,18 @@ class OptionalHealthTests(unittest.TestCase):
                            node_type="disk", transport="nvme")
         manager._storage_nodes[node.id] = node
         with patch("disk_view.disk_utils.shutil.which", side_effect=lambda name: "/usr/bin/nvme" if name == "nvme" else None):
+            health = manager.collect_health(node.id)
+        self.assertEqual(health.status, "warning")
+
+
+    def test_smartctl_warning_exit_is_not_reported_healthy(self):
+        payload = {"smart_status": {"passed": True}, "temperature": {"current": 45}}
+        def runner(args, **kwargs):
+            return subprocess.CompletedProcess(args, 4, json.dumps(payload), "")
+        manager = DeviceManager(runner=runner)
+        node = StorageNode(id="8:2", name="sdc", path="/dev/sdc", node_type="disk")
+        manager._storage_nodes[node.id] = node
+        with patch("disk_view.disk_utils.shutil.which", side_effect=lambda name: "/usr/sbin/smartctl" if name == "smartctl" else None):
             health = manager.collect_health(node.id)
         self.assertEqual(health.status, "warning")
 
