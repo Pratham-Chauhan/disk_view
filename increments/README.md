@@ -27,7 +27,7 @@ Sprint labels indicate order, not fixed calendar duration. Split oversized work 
 | INC-002 | Storage topology and trustworthy device/filesystem intelligence | **Complete — M1 passed** |
 | INC-003 | TUI interaction and storage overview | **Complete — M2 passed** |
 | INC-004 | Filesystem usage analysis | **Complete — M3 passed** |
-| INC-005 | Safe, advanced storage operations | Planned |
+| INC-005 | Safe, advanced storage operations | **Implementation delivered — CI verification pending** |
 
 See the [roadmap](ROADMAP.md) and individual increment plans in this directory.
 
