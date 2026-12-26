@@ -317,6 +317,21 @@ class DiskTuiApp(App):
                     for item in self._children.get(identity, [])
                     if item in device_manager.storage_nodes]
         capacity = format_bytes(node.size)
+        capacity_warning = ""
+        total, used, available = (
+            node.filesystem_size, node.filesystem_used, node.filesystem_available
+        )
+        if total is not None and total < 0:
+            capacity_warning = "Filesystem total capacity is negative."
+        elif used is not None and used < 0:
+            capacity_warning = "Filesystem used capacity is negative."
+        elif total is not None and used is not None and used > total:
+            capacity_warning = "Filesystem used capacity exceeds total capacity."
+        elif available is not None and (
+            available < 0 or (total is not None and available > total)
+            or (total is not None and used is not None and available > total - used)
+        ):
+            capacity_warning = "Filesystem available capacity is inconsistent with total/used capacity."
         lines = [
             f"{node.name}  ·  {node.node_type.upper()}",
             f"PATH                 {node.path or 'Unknown'}",
@@ -337,6 +352,7 @@ class DiskTuiApp(App):
             f"FILESYSTEM USED     {format_bytes(node.filesystem_used)}",
             f"AVAILABLE TO USER   {format_bytes(node.filesystem_available)}",
             f"UTILISATION         {f'{node.filesystem_use_percent:.1f}%' if node.filesystem_use_percent is not None else 'Unknown'}",
+            f"CAPACITY VALIDATION {capacity_warning or 'Consistent / not reported'}",
             f"MOUNT STATE         {'Mounted' if node.mount_points else 'Not mounted / unknown'}",
             f"MOUNT TARGETS       {', '.join(node.mount_points) or 'None observed'}",
             "",
