@@ -85,15 +85,12 @@ class PartUsageBar(Widget):
         self.update_bar()
 
     def update_bar(self) -> None:
-        try:
-            occupy = self.query_one("#occupy_space")
-            free = self.query_one("#free_space")
-
-            occupy.styles.width = f"{(100-self.free_percent)}%"
-            free.styles.width = f"{self.free_percent}%"
-        except Exception as e:
-            print('Error in PartUsageBar:', e)
-            pass
+        occupy = self.query_one_optional("#occupy_space")
+        free = self.query_one_optional("#free_space")
+        if occupy is None or free is None:
+            return
+        occupy.styles.width = f"{max(0.0, min(100.0, 100-self.free_percent))}%"
+        free.styles.width = f"{max(0.0, min(100.0, self.free_percent))}%"
 
 
 class PartBox(Widget):
@@ -111,7 +108,7 @@ class PartBox(Widget):
 
             yield Static(f"[b]{display_name}[/b]", id="part_label")
 
-            self.usage_bar = PartUsageBar(self.pinfo.free_percent)
+            self.usage_bar = PartUsageBar(self.pinfo.free_percent or 0.0)
             yield self.usage_bar
             yield Static("", id="size_info")
 
@@ -133,18 +130,18 @@ class PartBox(Widget):
         if self.pinfo.is_mounted:
             if self.show_used:
                 size_info_widget.update(
-                    f"{self.pinfo.used_size_str} used of {self.pinfo.size_str} ({self.pinfo.type.upper()})"
+                    f"{self.pinfo.used_size_str} used of {self.pinfo.filesystem_size / (1024**3):,.1f} GiB filesystem ({self.pinfo.type.upper()})" if self.pinfo.filesystem_size is not None else "Filesystem usage unavailable"
                 )
             else:
                 size_info_widget.update(
-                    f"{self.pinfo.free_size_str} free of {self.pinfo.size_str} ({self.pinfo.type.upper()})"
+                    f"{self.pinfo.free_size_str} free of {self.pinfo.filesystem_size / (1024**3):,.1f} GiB filesystem ({self.pinfo.type.upper()})" if self.pinfo.filesystem_size is not None else "Filesystem capacity unavailable"
                 )
         else:
             size_info_widget.update(
                 f"{self.pinfo.size_str} ({self.pinfo.type.upper()})"
             )
 
-        self.usage_bar.free_percent = self.pinfo.free_percent
+        self.usage_bar.free_percent = self.pinfo.free_percent or 0.0
 
     def watch_show_used(self, show_used: bool):
         self.update_info()
@@ -187,11 +184,9 @@ class BlockDeviceBox(Widget):
                 p_i = int(p_widget.id.split("_")[2])
                 self.nav_map.append(p_i)
 
-        print('nav map {} : {}'.format(self.id, self.nav_map))
 
     def first_partition(self):
         if not self.nav_map:
-            print('Error: empty nav map:', self.nav_map)
             return None
 
         return self.nav_map[0]
@@ -212,7 +207,6 @@ class BlockDeviceBox(Widget):
             return next_
 
         except ValueError:
-            print('Error: current partition is not navigable:', curr_p)
             return self.nav_map[0]
 
     def watch_n_cols(self):
@@ -278,7 +272,7 @@ class DiskTuiApp(App):
         if next_moves:
             self._navigate_to(*next_moves)
         else:
-            print('Initial selection not possible')
+            self.notify('No partitions are available to navigate.', severity='warning')
 
     @property
     def current_selected(self) -> PartBox:
@@ -293,10 +287,9 @@ class DiskTuiApp(App):
         target_block = self.query_one(f"#block_{self.b_idx}", BlockDeviceBox)
         # look at navigation map and give next non-hidden partition
         new_index = target_block.next_partition(self.p_idx, dir_)
-        print('New index is', new_index)
 
         if new_index is None:
-            print('Next move not possible - left/right')
+            return None
 
         else:
             self._navigate_to(self.b_idx, new_index)
@@ -306,6 +299,9 @@ class DiskTuiApp(App):
     def action_move_ud(self, dir_):
         """Move selection Up/Down between block devices."""
         n_blocks = len(device_manager.block_devices)
+        if n_blocks == 0 or not self.query(BlockDeviceBox):
+            self.b_idx = self.p_idx = 0
+            return None
         new_b_idx = (self.b_idx + dir_) % n_blocks
 
         # current_block = self.query_one(f"#block_{self.b_idx}", BlockDeviceBox)
@@ -320,7 +316,7 @@ class DiskTuiApp(App):
         #     new_p_idx = target_block.nav_map[-1]
 
         if new_p_idx is None:
-            print('Next move not possible - up/down')
+            return None
         else:
             self._navigate_to(new_b_idx, new_p_idx)
             target_block.scroll_visible() # focus blockdevice widget
@@ -373,11 +369,11 @@ class DiskTuiApp(App):
                 part.set_hidden(False)
 
             elif self.partition_filter == PartitionFilter.HIDE_EXTRA:
-                condition = part.pinfo.size < (200 * 1024 * 1024)  # 100MB
+                condition = part.pinfo.size < (100 * 1024 * 1024)  # 100 MiB
                 part.set_hidden(condition)
 
             elif self.partition_filter == PartitionFilter.HIDE_EXTRA_PLUS:
-                condition = part.pinfo.size <= (1024 * 1024 * 1024)  # 1GB
+                condition = part.pinfo.size <= (1024 * 1024 * 1024)  # 1 GiB
                 part.set_hidden(condition)
 
     # ── actions ──────────────────────────────────────────────
@@ -422,8 +418,9 @@ class DiskTuiApp(App):
 
     def action_mount_partition(self):
         """Attempts to mount the currently selected partition."""
-        part_box = self.current_selected
-        if not part_box:
+        part_box = self.query_one_optional(f"#p_{self.b_idx}_{self.p_idx}", PartBox)
+        if part_box is None:
+            self.notify("No partition is selected.", severity="warning")
             return
 
         success, message = device_manager.mount_partition(part_box.pinfo)
@@ -471,7 +468,6 @@ class DiskTuiApp(App):
 
     def action_refresh(self):
         device_manager.refresh()
-        print("Refreshed")
         self.refresh(recompose=True)
 
     def action_quit(self):
