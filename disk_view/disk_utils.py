@@ -1,175 +1,154 @@
+import json
 import os
 import subprocess
+from typing import List, Dict, Optional, Tuple
 from diskinfo import DiskInfo, Disk
 from .models import BlockDevice, PartitionInfo
-from typing import List, Dict, Optional, Tuple
 
-COMMON_FS = {
-    "ext4",
-    "xfs",
-    "btrfs",
-    "ntfs",
-    "ntfs3",
-    "vfat",
-    "exfat",
-    "f2fs",
-}
+COMMON_FS = {"ext4", "xfs", "btrfs", "ntfs", "ntfs3", "vfat", "exfat", "f2fs"}
+BLOCK_SIZE = 512  # diskinfo explicitly documents these APIs in 512-byte blocks.
+
 class DeviceManager:
-    """Repository pattern: single source of truth for all block devices & partitions."""
-
-    def __init__(self):
-        self._di = DiskInfo()
+    """Collect block-device data; re-observe operating-system state after mutations."""
+    def __init__(self, disk_info=None, runner=subprocess.run):
+        self._di = disk_info if disk_info is not None else DiskInfo()
+        self._runner = runner
         self._block_devices: List[BlockDevice] = []
         self._partitions: Dict[str, List[PartitionInfo]] = {}
 
     @property
-    def block_devices(self) -> List[BlockDevice]:
-        return self._block_devices
-
+    def block_devices(self): return self._block_devices
     @property
-    def partitions(self) -> Dict[str, List[PartitionInfo]]:
-        return self._partitions
+    def partitions(self): return self._partitions
+    def get_all_partitions(self, block): return self._partitions.get(block.name, [])
+    def get_partitons_count(self, block): return len(self.get_all_partitions(block))
 
-    def get_all_partitions(self, block: BlockDevice) -> List[PartitionInfo]:
-        return self._partitions.get(block.name, [])
+    @staticmethod
+    def _bytes_from_blocks(value):
+        return None if value is None else int(value) * BLOCK_SIZE
 
-    def get_partitons_count(self, block: BlockDevice) -> int:
-        return len(self._partitions.get(block.name, []))
+    @staticmethod
+    def _human_bytes(value):
+        return "N/A" if value is None else f"{value / (1024**3):,.1f} GiB"
 
-    
     @staticmethod
     def _get_model_family(block_path: str) -> Optional[str]:
+        """Optional SMART enrichment; never part of base inventory discovery."""
         try:
-            out = subprocess.run(['sudo', 'smartctl', '-i', block_path], capture_output=True, text=True, timeout=2)
-            if out.returncode != 0:
-                return None
-
-            for line in out.stdout.split('\n'):
-                if 'Model Family:' in line:
-                    return line.split(':')[1].strip()
-        except (subprocess.SubprocessError, subprocess.TimeoutExpired):
-            pass
+            result = subprocess.run(["smartctl", "-i", block_path], capture_output=True,
+                                    text=True, timeout=2, check=False)
+        except (OSError, subprocess.SubprocessError):
+            return None
+        if result.returncode:
+            return None
+        for line in result.stdout.splitlines():
+            if "Model Family:" in line:
+                return line.split(":", 1)[1].strip() or None
         return None
 
-    def refresh(self) -> None:
-        """Fetch all block devices and their partitions."""
-        self._block_devices.clear()
-        self._partitions.clear()
-
+    def refresh(self):
+        devices, partitions = [], {}
         for block in self._di.get_disk_list(sorting=True):
-            if 'zram' in block.get_name().lower():
+            name = block.get_name()
+            if "zram" in name.lower():
                 continue
+            size, unit = block.get_size_in_hrf(units=1)
+            devices.append(BlockDevice(model=block.get_model() or "Unknown", name=name,
+                path=block.get_path(), type=block.get_type_str() or "UNKNOWN",
+                size=self._bytes_from_blocks(block.get_size()) or 0,
+                size_str=f"{size:.1f} {unit}"))
+            partitions[name] = self._fetch_partitions(name)
+        self._block_devices, self._partitions = devices, partitions
 
-            size, unit = block.get_size_in_hrf()
+    def _mount_targets(self, path):
+        try:
+            result = self._runner(["findmnt", "--json", "--source", path, "--output", "TARGET"],
+                capture_output=True, text=True, timeout=3, check=False)
+            if result.returncode:
+                return []
+            data = json.loads(result.stdout or "{}")
+            return [item["target"] for item in data.get("filesystems", []) if item.get("target")]
+        except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+            return []
 
-            blk = BlockDevice(
-                model_family=self._get_model_family(block.get_path()),
-                model=block.get_model(),
-                name=block.get_name(),
-                path=block.get_path(),
-                type=block.get_type_str(),
-                size=block.get_size() * 512,
-                size_str=f"{int(size)} {unit}",
-            )
-
-            self._block_devices.append(blk)
-            self._partitions[blk.name] = self._fetch_partitions(blk.name)
-
-    def _fetch_partitions(self, disk_name: str) -> List[PartitionInfo]:
-        parts: List[PartitionInfo] = []
-        disk = Disk(disk_name)
-        
-        for partition in disk.get_partition_list():
+    def _fetch_partitions(self, disk_name):
+        parts = []
+        for partition in Disk(disk_name).get_partition_list():
             fs = partition.get_filesystem()
-            fstype = fs.get_fs_type()
-            part_label = fs.get_fs_label() or ""
+            fstype = (fs.get_fs_type() or "unknown") if fs else "unknown"
             part_name = partition.get_part_label() or ""
-
-            size, unit = partition.get_part_size_in_hrf()
-            
-            if ('EFI system' in part_name) or (fstype == 'vfat' and part_name == ''):
-                # Potentially skip small EFI or boot partitions if desired, 
-                # but let's keep it consistent.
-                ...
-
-            # Only include common data partitions to avoid clutter
-            if fstype in COMMON_FS:
-                f_size = fs.get_fs_free_size()
-                if f_size is not None:
-                    free_size = f_size * 512
-                    fsize_hr, funit = fs.get_fs_free_size_in_hrf()
-                    free_size_str = f"{fsize_hr:,.1f} {funit}"
-                else:
-                    free_size = 0
-                    free_size_str = "N/A"
-
-                p = PartitionInfo(
-                    name=partition.get_name(),
-                    path=partition.get_path(),
-                    type=fstype,
-                    part_name=part_name,
-                    label=part_label,
-                    uuid=fs.get_fs_uuid() or "",
-                    size=partition.get_part_size() * 512,
-                    size_str=f"{int(size)} {unit}",
-                    free_size=free_size,
-                    free_size_str=free_size_str,
-                    mount_point=fs.get_fs_mounting_point() or "",
-                    disk_parent=disk_name
-                )
-
-                # Filter out very small partitions if desired (e.g. < 100MB)
-                # if p.size > 100 * 1024 * 1024:
-                parts.append(p)
-
+            size, unit = partition.get_part_size_in_hrf(units=1)
+            fs_total = self._bytes_from_blocks(fs.get_fs_size()) if fs and fs.get_fs_size() else None
+            points = self._mount_targets(partition.get_path())
+            legacy = fs.get_fs_mounting_point() if fs else ""
+            if legacy and legacy not in points:
+                points.append(legacy)
+            fs_free = available = None
+            if points:
+                try:
+                    stats = os.statvfs(points[0])
+                    block_bytes = stats.f_frsize or stats.f_bsize
+                    fs_total = stats.f_blocks * block_bytes
+                    fs_free = stats.f_bfree * block_bytes
+                    available = stats.f_bavail * block_bytes
+                except OSError:
+                    pass
+            parts.append(PartitionInfo(name=partition.get_name(), path=partition.get_path(),
+                type=fstype, part_name=part_name, label=(fs.get_fs_label() or "") if fs else "",
+                uuid=(fs.get_fs_uuid() or "") if fs else "", disk_parent=disk_name,
+                size=self._bytes_from_blocks(partition.get_part_size()) or 0,
+                size_str=f"{size:.1f} {unit}", filesystem_size=fs_total, free_size=fs_free,
+                available_size=available, free_size_str=self._human_bytes(fs_free),
+                mount_points=points, mount_point=points[0] if points else ""))
         return parts
 
-    def refresh_partition_info(self, part: PartitionInfo) -> None:
-        """Update a single partition's info (e.g. after mount/umount)"""
-        updated_parts = self._fetch_partitions(part.disk_parent)
-        for up in updated_parts:
-            if up.name == part.name:
-                # Update fields in-place if possible or just replace in the list
-                part.free_size = up.free_size
-                part.free_size_str = up.free_size_str
-                part.mount_point = up.mount_point
-                break
+    def refresh_partition_info(self, part):
+        for updated in self._fetch_partitions(part.disk_parent):
+            if updated.path == part.path:
+                for field in ("type", "label", "uuid", "mount_point", "mount_points", "filesystem_size",
+                              "free_size", "available_size", "free_size_str"):
+                    setattr(part, field, getattr(updated, field))
+                return
+        part.set_mount_points([])
+        part.filesystem_size = part.free_size = part.available_size = None
+        part.free_size_str = "N/A"
 
     @staticmethod
-    def _subprocess_error_message(error: subprocess.CalledProcessError) -> str:
-        output = error.stderr or error.output or ""
-        message = output.strip()
-        if message:
-            return message
+    def _error_message(error):
+        if isinstance(error, subprocess.CalledProcessError):
+            detail = (error.stderr or error.stdout or "").strip()
+            return detail or f"Command failed with exit code {error.returncode}."
+        if isinstance(error, subprocess.TimeoutExpired):
+            return f"Command timed out: {error.cmd}"
+        return str(error)
 
-        return f"Command failed with exit code {error.returncode}."
+    def _run_privileged(self, args):
+        return self._runner(["sudo", *args], capture_output=True, text=True, timeout=15, check=True)
 
-    def mount_partition(self, part: PartitionInfo) -> Tuple[bool, str]:
-        if part.is_mounted:
-            return True, ""
-
-        # Use UUID if available, else name
-        target_name = part.uuid if part.uuid else part.name
-        target = os.path.join('/mnt/', target_name)
-
+    def mount_partition(self, part) -> Tuple[bool, str]:
+        if part.is_mounted: return True, "Already mounted."
+        if part.type in {"", "unknown", "swap"}:
+            return False, "This partition does not have a supported mountable filesystem."
+        target = os.path.join("/mnt", part.uuid or part.name)
         try:
-            subprocess.run(['sudo', 'mkdir', '-p', target], check=True, capture_output=True, text=True)
-            subprocess.run(['sudo', 'mount', part.path, target], check=True, capture_output=True, text=True)
+            self._run_privileged(["mkdir", "-p", target])
+            self._run_privileged(["mount", part.path, target])
+        except (subprocess.SubprocessError, OSError) as error:
             self.refresh_partition_info(part)
-            # if not part.mount_point:
-            #     part.mount_point = target
-            return True, ""
-        except subprocess.CalledProcessError as error:
-            return False, self._subprocess_error_message(error)
+            return False, self._error_message(error)
+        self.refresh_partition_info(part)
+        if target not in part.mount_points:
+            return False, "Mount command completed, but the mount is not present in the system mount table."
+        return True, ""
 
-    def umount_partition(self, part: PartitionInfo) -> Tuple[bool, str]:
-        try:
-            subprocess.run(['sudo', 'umount', part.path], check=True, capture_output=True, text=True)
-            self.refresh_partition_info(part)
-            if part.mount_point:
-                part.mount_point = ""
-            return True, ""
-        
-        except subprocess.CalledProcessError as error:
-            return False, self._subprocess_error_message(error)
-
+    def umount_partition(self, part) -> Tuple[bool, str]:
+        targets = list(part.mount_points) or ([part.mount_point] if part.mount_point else [])
+        if not targets: return False, "Partition is not mounted."
+        errors = []
+        for target in targets:
+            try: self._run_privileged(["umount", target])
+            except (subprocess.SubprocessError, OSError) as error: errors.append(self._error_message(error))
+        self.refresh_partition_info(part)
+        if part.mount_points:
+            return False, "; ".join(errors) if errors else "One or more mount targets remain mounted."
+        return True, "; ".join(errors) if errors else ""
