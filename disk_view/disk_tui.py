@@ -275,7 +275,7 @@ class DiskTuiApp(App):
                 pending = [disk.id]
             else:
                 pending = list(self._children.get(disk.id, []))
-            seen = {disk.id}
+            seen = set() if disk.is_partition else {disk.id}
             while pending:
                 identity = pending.pop(0)
                 if identity in seen or identity not in nodes or identity not in visible:
