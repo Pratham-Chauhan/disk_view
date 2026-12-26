@@ -1,6 +1,6 @@
 # INC-003 — TUI interaction and storage overview
 
-**Status:** Planned  
+**Status:** Active  
 **Depends on:** INC-002 / M1  
 **Target milestone:** M2 — Usable storage console
 
@@ -23,8 +23,8 @@ Make the richer storage inventory comprehensible and navigable. Retain a keyboar
 
 ### Sprint 1 — Interaction model and layout
 **Deliverables**
-- [ ] Screen map and keyboard interaction specification.
-- [ ] Responsive layout states and focus/selection behaviour.
+- [x] Screen map and keyboard interaction specification.
+- [x] Responsive layout states and focus/selection behaviour.
 
 **Acceptance criteria**
 - Primary workflows are keyboard-operable.
@@ -33,7 +33,7 @@ Make the richer storage inventory comprehensible and navigable. Retain a keyboar
 
 ### Sprint 2 — Storage overview
 **Deliverables**
-- [ ] Overview with device summary, capacity indicators, mount state, and optional health indicators.
+- [x] Overview with device summary, capacity indicators, mount state, and optional health indicators.
 
 **Acceptance criteria**
 - Users can identify available devices and their state at a glance.
@@ -41,7 +41,7 @@ Make the richer storage inventory comprehensible and navigable. Retain a keyboar
 
 ### Sprint 3 — Topology and detail explorer
 **Deliverables**
-- [ ] Navigable hierarchical storage view and coherent detail panel.
+- [x] Navigable hierarchical storage view and coherent detail panel.
 
 **Acceptance criteria**
 - Selecting a node exposes parent/children and relevant filesystem/mount details.
@@ -49,7 +49,7 @@ Make the richer storage inventory comprehensible and navigable. Retain a keyboar
 
 ### Sprint 4 — Search, sorting, and polish
 **Deliverables**
-- [ ] Search/filter/sort, key-binding help, terminal-size and interaction tests.
+- [x] Search/filter/sort, key-binding help, terminal-size and interaction tests.
 
 **Acceptance criteria**
 - Search and sorting do not mutate inventory.
@@ -61,3 +61,24 @@ Make the richer storage inventory comprehensible and navigable. Retain a keyboar
 - Directory-level usage scans.
 - Destructive storage operations.
 - A graphical desktop interface or replacement of Textual.
+
+
+## Implementation record
+
+The former partition-card grid has been replaced with a keyboard-first storage console.
+
+- **Overview:** top-level device count, storage-layer count, mount-instance count, aggregate top-level capacity, and known health warnings.
+- **Topology:** a Textual tree built from the structured inventory. Parent/child relationships are shown hierarchically; backing-device and holder relationships remain explicitly identified as separate relationships in the detail view rather than being falsely represented as a single-parent tree.
+- **Details:** selected-node identity, block capacity, device class, read-only/removable/rotational attributes, filesystem identity and capacity, mount targets, parent/children, backing devices, and holders.
+- **State separation:** filesystem utilisation and available capacity are distinct from physical-device health. Unknown and unqueried telemetry are not rendered as healthy.
+- **Health:** optional SMART/NVMe queries are initiated only by the user on a physical disk and run off the UI thread. Warning and unknown states receive distinct visual treatment; known health can also be sorted and displayed in the topology.
+- **Search and sort:** search spans device name/path, node and filesystem type, labels, UUIDs, model/vendor, transport, mount targets and available health status. Sorting supports name, capacity, mount point, filesystem type and health attention order. These operations only alter the view.
+- **Responsiveness:** the workspace changes from side-by-side topology/details to a stacked layout on narrower terminals; the search/sort toolbar also stacks on very narrow terminals.
+- **Operations:** inventory refresh, mount and unmount workflows run in worker threads. Refresh preserves the selected stable node identity where it remains visible. Mount/unmount continue to rely on the INC-001 verified-state semantics.
+- **Keyboard:** Vim-style navigation, tree expansion/collapse, search, sort, health request, refresh, mount/unmount and quit are exposed in the Textual footer and documented in the README.
+
+### Verification
+
+- Automated TUI tests cover empty-inventory startup/navigation/refresh, background refresh, topology construction, node-detail updates, search, sorting and non-mutation of the inventory.
+- The final CI matrix is being run against Python 3.10–3.13. This increment remains Active until the latest matrix is green.
+- No directory usage scanning or destructive storage-management capability has been introduced.
