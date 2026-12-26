@@ -160,7 +160,12 @@ class DiskTuiApp(App):
         fs = f"  {node.filesystem_type}" if node.filesystem_type != "unknown" else ""
         usage = (f"  {node.filesystem_use_percent:.0f}% used"
                  if node.filesystem_use_percent is not None else "")
-        return Text(f"{node.name}  {node.node_type}{fs}  {_capacity_label(node)}{usage}{mounted}")
+        health = device_manager.health_cache.get(node.id)
+        health_label = f"  [health: {health.status}]" if health else ""
+        return Text(
+            f"{node.name}  {node.node_type}{fs}  {_capacity_label(node)}"
+            f"{usage}{mounted}{health_label}"
+        )
 
     def _rebuild_topology(self, preferred_id=None):
         tree = self.query_one("#topology", Tree)
