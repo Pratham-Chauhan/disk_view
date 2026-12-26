@@ -43,7 +43,7 @@ INC-005 is complete and M4 has passed. Disk View provides confirmed mount/unmoun
 
 ## Post-audit quality gate
 
-The cross-increment hardening pass is complete. CI now passes **93 tests** on Python 3.10–3.13, runs selected Ruff static checks, builds wheel and source distributions, and smoke-imports the built wheel. The original M0–M4 test counts above remain historical milestone records; the post-audit matrix is the current cross-increment verification baseline. See [AUDIT-INC-001-005.md](AUDIT-INC-001-005.md) for resolved findings and residual environment limitations.
+The cross-increment hardening pass is complete. CI now passes **96 tests** on Python 3.10–3.13, runs selected Ruff static checks, builds wheel and source distributions, and smoke-imports the built wheel. The original M0–M4 test counts above remain historical milestone records; the post-audit matrix is the current cross-increment verification baseline. See [AUDIT-INC-001-005.md](AUDIT-INC-001-005.md) for resolved findings and residual environment limitations.
 
 ## Scope discipline
 
