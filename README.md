@@ -50,7 +50,9 @@ Better visibility is a modest but meaningful contribution to better computing: i
 - **Search and sorting** — filter by device name, path, filesystem, UUID, model or mount point; sort by name, capacity, mount point, filesystem type or health status.
 - **Detailed storage inspection** — inspect identity, parent/backing relationships, transport, filesystem type/version, labels, UUIDs, mount targets and capacity semantics.
 - **Optional device health** — request SMART or NVMe telemetry on demand for a selected physical disk; health is distinct from filesystem utilisation.
-- **Mount and unmount** — invoke basic mount and unmount operations for selected partitions.
+- **Guarded mount and unmount** — review the exact device, filesystem and target(s), confirm the operation, and verify the resulting mount table.
+- **Safe removable-device power-off** — request udisksctl power-off only for identified removable/USB disks with no mounted descendants; verify disappearance from refreshed inventory.
+- **Operational convenience** — copy device/filesystem identifiers, open a mounted filesystem in the desktop file manager, and inspect recent kernel warnings/errors without automatically elevating privileges.
 - **Responsive layout** — the topology and detail panes adapt between side-by-side and stacked arrangements as terminal width changes.
 
 ### On the roadmap
@@ -58,9 +60,9 @@ Better visibility is a modest but meaningful contribution to better computing: i
 The correctness, structured-inventory and storage-console foundations are implemented. Planned work includes:
 
 - **On-demand filesystem usage analysis** — inspect mounted directory trees, rank large consumers, and compare apparent versus allocated file sizes.
-- Carefully guarded storage operations with explicit confirmation and verified outcomes.
+- Filesystem-specific maintenance integrations, subject to a separate safety and approval gate.
 
-See the [development roadmap](increments/ROADMAP.md) and [increment plans](increments/README.md) for the delivery sequence, milestones, sprint scopes, and acceptance criteria. INC-001 through INC-004 are complete. The filesystem usage explorer is covered by 55 passing tests across Python 3.10–3.13. Planned capabilities should not be mistaken for features already implemented.
+See the [development roadmap](increments/ROADMAP.md) and [increment plans](increments/README.md) for the delivery sequence, milestones, sprint scopes, and acceptance criteria. INC-001 through INC-004 are complete. INC-005 adds guarded mount/unmount, removable-device power-off, identifier copying, file-manager handoff and kernel diagnostics; CI verification is in progress. Planned capabilities should not be mistaken for features already implemented.
 
 ## Installation
 
@@ -78,7 +80,7 @@ The application currently uses:
 - [Textual](https://textual.textualize.io/) for the terminal user interface.
 - [Pydantic](https://docs.pydantic.dev/) for data models.
 
-Basic inspection is intended to run as an ordinary user. Mounting and unmounting generally require appropriate system privileges. Health telemetry is explicitly requested from the interface and is not part of mandatory discovery. Base inventory does not invoke `smartctl` or request elevated privileges.
+Basic inspection is intended to run as an ordinary user. Mounting and unmounting generally require appropriate system privileges. Disk View asks for confirmation before these operations and verifies the observed mount table afterwards. Health telemetry is explicitly requested from the interface and is not part of mandatory discovery. Base inventory does not invoke `smartctl` or request elevated privileges.
 
 ### Install from source
 
@@ -134,6 +136,10 @@ disk-view
 | `p` | Expand or collapse all top-level branches |
 | `i` | Focus the selected-node details panel |
 | `u` | Open filesystem usage analysis for the selected mounted node |
+| `c` | Copy selected device and filesystem identifiers |
+| `o` | Open the selected mount point in the desktop file manager |
+| `d` | View recent kernel warnings and errors |
+| `e` | Request guarded power-off of a removable/USB disk |
 | `q` | Quit |
 
 The topology reflects the devices and filesystems detected by the host system. Search and sorting change only the displayed view, not the underlying inventory. Press `u` on a mounted filesystem node to launch a read-only directory scan. The usage view reports apparent and allocated sizes separately, skips nested mounts and symlinks, and supports `c` to cancel, `r` to rescan, and `Esc` to return.
@@ -148,7 +154,7 @@ Disk View is a storage inspection tool with basic mount-management functionality
 - Disk View is not currently a partition editor, formatter, filesystem repair utility, backup tool, or substitute for specialist storage administration software.
 - Always maintain independent backups of data that matters.
 
-Inventory collection is read-only and does not require elevated privileges. Mount and unmount remain explicit state-changing operations; use established system tools for critical storage-management tasks.
+Inventory collection is read-only and does not require elevated privileges. Mount, unmount and removable-device power-off remain explicit state-changing operations; review each confirmation carefully and use established system tools for critical storage-management tasks.
 
 ## Development
 
@@ -169,7 +175,8 @@ Each increment is divided into sprints with deliverables and testable acceptance
 - [Completed: INC-001 — Correctness and reliability](increments/INC-001-correctness.md)  
 [Completed: INC-002 — Storage topology and intelligence](increments/INC-002-storage-model.md)  
 [Completed: INC-003 — TUI interaction and storage overview](increments/INC-003-interaction.md)  
-[Current increment: INC-004 — Filesystem usage analysis](increments/INC-004-usage-analysis.md)
+[Completed: INC-004 — Filesystem usage analysis](increments/INC-004-usage-analysis.md)  
+[Current increment: INC-005 — Advanced and safe operations](increments/INC-005-advanced-operations.md)
 
 ### Running the tests
 
