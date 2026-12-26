@@ -27,9 +27,9 @@ Sprint labels indicate order, not fixed calendar duration. Split oversized work 
 | INC-002 | Storage topology and trustworthy device/filesystem intelligence | **Complete — M1 passed** |
 | INC-003 | TUI interaction and storage overview | **Complete — M2 passed** |
 | INC-004 | Filesystem usage analysis | **Complete — M3 passed** |
-| INC-005 | Safe, advanced storage operations | **Complete — M4 passed** |
+| INC-005 | Safe, advanced storage operations | **Complete — M4 passed** |\n| INC-006 | Restore and extend the visual disk layout | **Active — visual view rebuilt; validation underway** |
 
-See the [roadmap](ROADMAP.md), [engineering audit](AUDIT-INC-001-005.md), and individual increment plans in this directory.
+See the [roadmap](ROADMAP.md), [engineering audit](AUDIT-INC-001-005.md), and individual increment plans in this directory. INC-006 is the active product increment and restores the original visual disk layout on the hardened storage model.
 
 **Post-delivery audit:** The cross-increment findings AUD-001 through AUD-007 have been resolved and regression-tested. The follow-up CI matrix passes 100 tests on Python 3.10–3.13, runs Ruff static checks, and builds/import-tests wheel and source distributions. Mount, unmount and power-off remain mocked in automated tests by design; no physical storage mutation is claimed. See the audit closure record for exact evidence and residual limitations.
 
