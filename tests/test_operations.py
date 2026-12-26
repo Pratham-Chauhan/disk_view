@@ -200,6 +200,16 @@ class MountTargetSafetyTests(unittest.TestCase):
         self.assertFalse(ok)  # no refreshed mount is reported by the fixture
         self.assertEqual(self.calls[0], ["sudo", "mkdir", "--", str(Path(self.temp.name) / "safe-id")])
 
+    def test_mount_accepts_an_existing_empty_directory_without_recreating_it(self):
+        target = Path(self.temp.name) / "safe-id"
+        target.mkdir()
+        self.manager.refresh_partition_info = lambda part: (
+            part.set_mount_points([str(target)]) or True
+        )
+        ok, message = self.manager.mount_partition(self.part)
+        self.assertTrue(ok, message)
+        self.assertEqual(self.calls, [["sudo", "mount", "/dev/sdb1", str(target)]])
+
     def test_mount_fails_closed_when_findmnt_is_unavailable(self):
         self.manager._capabilities["findmnt"] = False
         ok, message = self.manager.mount_partition(self.part)
