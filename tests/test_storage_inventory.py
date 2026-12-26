@@ -194,5 +194,76 @@ class StructuredInventoryTests(unittest.TestCase):
         self.assertEqual(node.holders, ["dm-1"])
 
 
+
+class OptionalHealthTests(unittest.TestCase):
+    def test_health_is_opt_in_and_scheduled_off_caller_thread(self):
+        calls = []
+        payload = {
+            "smart_status": {"passed": True},
+            "temperature": {"current": 34},
+            "power_on_time": {"hours": 1200},
+        }
+        def runner(args, **kwargs):
+            calls.append(args)
+            return subprocess.CompletedProcess(args, 0, json.dumps(payload), "")
+        manager = DeviceManager(runner=runner)
+        node = StorageNode(id="8:0", name="sda", path="/dev/sda",
+                           node_type="disk", transport="sata")
+        manager._storage_nodes[node.id] = node
+        self.assertEqual(calls, [])
+        with patch("disk_view.disk_utils.shutil.which", side_effect=lambda name: "/usr/sbin/smartctl" if name == "smartctl" else None):
+            health = manager.request_health(node.id).result(timeout=3)
+        self.assertEqual(health.status, "healthy")
+        self.assertEqual(health.source, "smartctl")
+        self.assertEqual({metric.name for metric in health.metrics},
+                         {"temperature", "power_on_hours"})
+        self.assertTrue(all(call[0][0] == "smartctl" for call in calls))
+        manager.shutdown_health_workers()
+
+    def test_nvme_metrics_use_nvme_specific_semantics(self):
+        calls = []
+        payload = {
+            "critical_warning": 0, "temperature": 310, "available_spare": 98,
+            "available_spare_threshold": 10, "percentage_used": 12,
+            "media_errors": 0, "power_on_hours": 200,
+        }
+        def runner(args, **kwargs):
+            calls.append(args)
+            return subprocess.CompletedProcess(args, 0, json.dumps(payload), "")
+        manager = DeviceManager(runner=runner)
+        node = StorageNode(id="259:0", name="nvme0n1", path="/dev/nvme0n1",
+                           node_type="disk", transport="nvme")
+        manager._storage_nodes[node.id] = node
+        with patch("disk_view.disk_utils.shutil.which", side_effect=lambda name: "/usr/bin/nvme" if name == "nvme" else None):
+            health = manager.collect_health(node.id)
+        self.assertEqual(health.status, "healthy")
+        self.assertEqual(health.source, "nvme-cli")
+        self.assertEqual(next(m for m in health.metrics if m.name == "percentage_used").meaning,
+                         "Estimated endurance consumed; not filesystem usage")
+        self.assertEqual(calls[0][0], "nvme")
+
+    def test_nvme_critical_warning_is_not_reported_healthy(self):
+        payload = {"critical_warning": 2, "percentage_used": 5}
+        def runner(args, **kwargs):
+            return subprocess.CompletedProcess(args, 0, json.dumps(payload), "")
+        manager = DeviceManager(runner=runner)
+        node = StorageNode(id="259:1", name="nvme1n1", path="/dev/nvme1n1",
+                           node_type="disk", transport="nvme")
+        manager._storage_nodes[node.id] = node
+        with patch("disk_view.disk_utils.shutil.which", side_effect=lambda name: "/usr/bin/nvme" if name == "nvme" else None):
+            health = manager.collect_health(node.id)
+        self.assertEqual(health.status, "warning")
+
+    def test_missing_health_utilities_are_explicitly_unavailable(self):
+        manager = DeviceManager(runner=lambda *args, **kwargs: self.fail("no utility should run"))
+        node = StorageNode(id="8:1", name="sdb", path="/dev/sdb", node_type="disk")
+        manager._storage_nodes[node.id] = node
+        with patch("disk_view.disk_utils.shutil.which", return_value=None):
+            health = manager.collect_health(node.id)
+        self.assertEqual(health.status, "unavailable")
+        self.assertEqual(health.source, "none")
+        self.assertTrue(health.error)
+
+
 if __name__ == "__main__":
     unittest.main()
