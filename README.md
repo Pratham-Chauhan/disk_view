@@ -4,7 +4,7 @@
 
 ### Understand your storage. Navigate it with precision.
 
-**A lightweight, keyboard-driven Linux disk and partition explorer — right in your terminal.**
+**A visual, keyboard-driven Linux disk and partition explorer — right in your terminal.**
 
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Textual](https://img.shields.io/badge/Terminal_UI-Textual-5B8DEF)](https://textual.textualize.io/)
@@ -53,7 +53,7 @@ Better visibility is a modest but meaningful contribution to better computing: i
 - **Guarded mount and unmount** — revalidate the selected filesystem and exact confirmed target set, require a trustworthy `findmnt` snapshot, reject symlink/non-directory/non-empty/already-mounted targets, and verify the resulting mount table.
 - **Safe removable-device power-off** — refresh and verify disk identity, require complete sysfs relationship discovery and `findmnt`, traverse child/holder/backing edges with cycle protection, reject mounted or unresolved layers, and verify disappearance from refreshed inventory.
 - **Operational convenience** — copy device/filesystem identifiers, open a mounted filesystem in the desktop file manager, and inspect recent kernel warnings/errors without automatically elevating privileges.
-- **Responsive layout** — the topology and detail panes adapt between side-by-side and stacked arrangements as terminal width changes.
+- **Responsive layout** — disk panels, partition cards and the detail pane adapt to terminal width; the full topology remains available as an alternate view.
 
 ### On the roadmap
 
@@ -61,7 +61,7 @@ The correctness, structured-inventory, storage-console and on-demand filesystem-
 
 - Filesystem-specific maintenance integrations, subject to a separate safety and approval gate. On-demand directory-usage analysis is implemented in INC-004, not planned work.
 
-See the [development roadmap](increments/ROADMAP.md) and [increment plans](increments/README.md) for the delivery sequence, milestones, sprint scopes, and acceptance criteria. INC-001 through INC-005 are complete. The post-audit CI matrix passes 96 tests on each of Python 3.10–3.13, runs Ruff static checks, and builds and smoke-tests wheel/sdist distributions. See the [engineering audit](increments/AUDIT-INC-001-005.md) for the closure record and remaining environment limitations. Planned capabilities should not be mistaken for features already implemented.
+See the [development roadmap](increments/ROADMAP.md) and [increment plans](increments/README.md) for the delivery sequence, milestones, sprint scopes, and acceptance criteria. INC-001 through INC-005 are complete; INC-006 restores and extends the original visual disk layout. The post-audit CI matrix passes 96 tests on each of Python 3.10–3.13, runs Ruff static checks, and builds and smoke-tests wheel/sdist distributions. See the [engineering audit](increments/AUDIT-INC-001-005.md) for the closure record and remaining environment limitations. Planned capabilities should not be mistaken for features already implemented.
 
 ## Installation
 
@@ -120,8 +120,8 @@ disk-view
 
 | Key | Action |
 |:---:|---|
-| `j` / `↓` | Move to the next topology node |
-| `k` / `↑` | Move to the previous topology node |
+| `v` | Switch between visual disk layout and storage topology |\n| `j` / `↓` | Select the next partition / layer in visual mode, or move to the next topology node |
+| `k` / `↑` | Select the previous partition / layer in visual mode, or move to the previous topology node |
 | `h` / `←` | Collapse the selected node or move to its parent |
 | `l` / `→` | Expand the selected node or move to a child |
 | `Enter` | Select the highlighted node |
@@ -141,7 +141,7 @@ disk-view
 | `e` | Request guarded power-off of a removable/USB disk |
 | `q` | Quit |
 
-The topology reflects the devices and filesystems detected by the host system. Search and sorting change only the displayed view, not the underlying inventory. Press `u` on a mounted filesystem node to launch a read-only directory scan. The usage view reports apparent and allocated sizes separately, skips nested mounts and symlinks, and supports `c` to cancel, `r` to rescan, and `Esc` to return.
+The visual layout and topology reflect the devices and filesystems detected by the host system. Search and sorting change only the displayed view, not the underlying inventory. In visual mode, `j` and `k` move the selection between displayed partition/layer cards; the detail panel follows the selection. Capacity bars are shown only when filesystem measurements are internally consistent and within range. Search and sorting apply to both views. Press `u` on a mounted filesystem node to launch a read-only directory scan. The usage view reports apparent and allocated sizes separately, skips nested mounts and symlinks, and supports `c` to cancel, `r` to rescan, and `Esc` to return.
 
 ## Safety and operational notes
 
