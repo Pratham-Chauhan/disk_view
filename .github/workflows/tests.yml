@@ -30,5 +30,15 @@ jobs:
           python -m pip install .
       - name: Compile application and tests
         run: python -m compileall -q disk_view tests
+      - name: Static quality checks
+        run: |
+          python -m pip install ruff
+          ruff check --select E4,E7,E9,F disk_view tests
+      - name: Build and smoke-test distributions
+        run: |
+          python -m pip install build
+          python -m build
+          python -m pip install --no-deps --target "$RUNNER_TEMP/disk-view-wheel" dist/*.whl
+          PYTHONPATH="$RUNNER_TEMP/disk-view-wheel" python -c "from disk_view.disk_utils import DeviceManager; from disk_view.usage import scan_directory; print('wheel import smoke test passed')"
       - name: Run regression tests
         run: python -m unittest discover -s tests -v
