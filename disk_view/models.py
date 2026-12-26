@@ -126,6 +126,7 @@ class PartitionInfo(BaseModel):
     free_size_str: str = "N/A"
     node_id: str = ""
     parent_id: Optional[str] = None
+    parent_name: str = ""
     backing_devices: list[str] = Field(default_factory=list)
     holders: list[str] = Field(default_factory=list)
     node_type: str = "part"
