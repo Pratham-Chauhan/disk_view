@@ -90,3 +90,15 @@ Tree > .tree--cursor {
     text-style: bold;
 }
 
+
+#health.warning {
+    border: round #c85c54;
+    background: #2b1919;
+    color: #f0b6ad;
+}
+
+#health.unknown {
+    border: round #8b7d57;
+    background: #282519;
+    color: #d8cfad;
+}
