@@ -217,11 +217,11 @@ class EmptyInventoryTuiTests(unittest.IsolatedAsyncioTestCase):
         manager._block_devices = []
         manager._partitions = {}
         try:
-            with patch.object(manager, "refresh", lambda: None):
+            with patch.object(manager, "refresh", lambda: True):
                 app = disk_tui.DiskTuiApp()
                 async with app.run_test() as pilot:
                     await pilot.press("j", "k", "h", "l", "m", "M", "i", "r")
-                    await pilot.pause()
+                    await pilot.pause(0.2)
                     self.assertEqual(app.b_idx, 0)
                     self.assertEqual(app.p_idx, 0)
         finally:
