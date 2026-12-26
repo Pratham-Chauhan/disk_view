@@ -9,7 +9,6 @@ import re
 import subprocess
 from typing import Dict, List, Optional, Tuple
 
-from diskinfo import Disk
 from .models import (
     BlockDevice, FilesystemInfo, MountInstance, PartitionInfo, StorageNode,
 )
@@ -489,7 +488,8 @@ class DeviceManager:
         return list(self._partitions.get(disk_name, []))
 
     def refresh_partition_info(self, part):
-        self.refresh()
+        if self._legacy_disk_info is None:
+            self.refresh()
         for updated in self._fetch_partitions(part.disk_parent):
             if updated.path == part.path or (part.node_id and updated.node_id == part.node_id):
                 for field in (
