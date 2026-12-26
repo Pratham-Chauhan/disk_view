@@ -57,8 +57,28 @@ class InfoScreen(Screen):
         if data.part_name:
             self.info_tb.add_row("Partition Name", data.part_name)
 
-        self.info_tb.add_row("UUID", data.uuid)
+        self.info_tb.add_row("UUID", data.uuid or "Unknown")
         self.info_tb.add_row("Size", data.size_str)
+        self.info_tb.add_row("Storage node type", data.node_type)
+        self.info_tb.add_row("Node identity", data.node_id or "Unknown")
+        self.info_tb.add_row("Parent node", data.parent_id or "None / top-level")
+        self.info_tb.add_row("Major:Minor", data.major_minor or "Unknown")
+        if data.vendor or data.model:
+            self.info_tb.add_row("Device", " ".join(x for x in (data.vendor, data.model) if x))
+        if data.serial:
+            self.info_tb.add_row("Serial", data.serial)
+        if data.transport:
+            self.info_tb.add_row("Transport", data.transport)
+        if data.filesystem_version:
+            self.info_tb.add_row("Filesystem Version", data.filesystem_version)
+        if data.partition_uuid:
+            self.info_tb.add_row("Partition UUID", data.partition_uuid)
+        if data.partition_type:
+            self.info_tb.add_row("Partition Type", data.partition_type)
+        if data.backing_devices:
+            self.info_tb.add_row("Backed by", ", ".join(data.backing_devices))
+        if data.holders:
+            self.info_tb.add_row("Held by", ", ".join(data.holders))
 
         if data.is_mounted:
             self.info_tb.add_row("Filesystem Size", self._format_bytes(data.filesystem_size))
@@ -172,7 +192,8 @@ class BlockDeviceBox(Widget):
 
     def on_mount(self):
         model = self.block_data.model_family or self.block_data.model
-        title_str = f"{model:<40} {self.block_data.size_str:>6}"
+        transport = f" [{self.block_data.transport}]" if self.block_data.transport else ""
+        title_str = f"{model}{transport} {self.block_data.size_str:>6}"
 
         if self.block_data.type in ['NVME', 'SSD']:
             self.add_class("ssd")
