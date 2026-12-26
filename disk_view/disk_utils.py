@@ -575,14 +575,20 @@ class DeviceManager:
                         value = payload.get(key)
                         if value is not None:
                             metrics.append(self._health_metric(key, value, unit, meaning, "nvme-cli"))
-                    warning = int(payload.get("critical_warning") or 0) != 0
+                    critical_warning = payload.get("critical_warning")
+                    warning = int(critical_warning or 0) != 0
                     spare = payload.get("available_spare")
                     threshold = payload.get("available_spare_threshold")
+                    percentage_used = payload.get("percentage_used")
                     if spare is not None and threshold is not None and float(spare) < float(threshold):
                         warning = True
+                    if percentage_used is not None and float(percentage_used) >= 100:
+                        warning = True
+                    status = "warning" if warning else (
+                        "healthy" if critical_warning is not None and metrics else "unknown")
                     health = DeviceHealth(
                         device_id=node.id, path=node.path, device_class=device_class,
-                        source="nvme-cli", status=("warning" if warning else "healthy") if metrics else "unknown",
+                        source="nvme-cli", status=status,
                         metrics=metrics,
                     )
                     self._store_health(health)
