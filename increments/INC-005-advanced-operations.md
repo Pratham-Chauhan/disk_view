@@ -79,7 +79,7 @@ Final verification: [GitHub Actions run 51924711063](https://github.com/zharia/d
 - Unmounting now refreshes and revalidates the selected filesystem and obtains its current targets from the fresh inventory before issuing any `umount` command. If the current target set differs from the set shown in the confirmation screen, the operation aborts and requires renewed confirmation. Stale targets are not acted upon; unavailable inventory fails closed.
 - Eject now revalidates the selected disk's stable ID, path and major:minor identity after refresh. It requires `findmnt` and successful sysfs discovery for both `slaves` and `holders`; graph traversal covers child, holder and backing-device edges, detects cycles, and refuses unresolved relationships.
 - Added regression coverage for stale/disappeared selections, refresh failures, holder-only mounted layers, incomplete/unresolved graph edges, unavailable mount inventory, and mount-target collisions.
-- CI now runs Ruff, builds wheel and source distributions, smoke-imports the wheel, and runs 93 regression tests per Python version.
+- CI now runs Ruff, builds wheel and source distributions, smoke-imports the wheel, and runs 96 regression tests per Python version.
 
 ## Explicitly out of scope
 
