@@ -1,5 +1,6 @@
 import json
 import subprocess
+import sys
 import unittest
 
 from disk_view.disk_utils import DeviceManager, BLOCK_SIZE
@@ -191,6 +192,19 @@ class DeviceManagerTests(unittest.TestCase):
         manager.refresh()
         self.assertEqual(len(manager.block_devices), 1)
         self.assertIsNone(manager.block_devices[0].model_family)
+
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Disk View targets Linux")
+    def test_read_only_host_inventory_smoke(self):
+        manager = DeviceManager()
+        manager.refresh()
+        for device in manager.block_devices:
+            self.assertGreaterEqual(device.size, 0)
+        for partitions in manager.partitions.values():
+            for part in partitions:
+                self.assertGreaterEqual(part.size, 0)
+                if part.used_size is not None:
+                    self.assertGreaterEqual(part.used_size, 0)
 
 if __name__ == "__main__":
     unittest.main()
