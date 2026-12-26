@@ -75,8 +75,8 @@ Final verification: [GitHub Actions run 51924711063](https://github.com/zharia/d
 
 ## Post-delivery hardening
 
-- Mounting no longer uses `mkdir -p`. It revalidates the selected node after a fresh inventory read, requires mount-state visibility, validates the mount root, sanitises the target name, and rejects symlinks, non-directories, non-empty directories, and existing mount points.
-- Unmounting now refreshes and revalidates the selected filesystem and obtains its current targets from the fresh inventory before issuing any `umount` command. Stale targets are not acted upon; unavailable inventory fails closed.
+- Mounting no longer uses `mkdir -p`. It revalidates the selected node after a fresh inventory read, requires mount-state visibility, and aborts if filesystem name/type/UUID changed after the confirmation screen. It validates the mount root, sanitises the target name, and rejects symlinks, non-directories, non-empty directories, and existing mount points.
+- Unmounting now refreshes and revalidates the selected filesystem and obtains its current targets from the fresh inventory before issuing any `umount` command. If the current target set differs from the set shown in the confirmation screen, the operation aborts and requires renewed confirmation. Stale targets are not acted upon; unavailable inventory fails closed.
 - Eject now revalidates the selected disk's stable ID, path and major:minor identity after refresh. It requires `findmnt` and successful sysfs discovery for both `slaves` and `holders`; graph traversal covers child, holder and backing-device edges, detects cycles, and refuses unresolved relationships.
 - Added regression coverage for stale/disappeared selections, refresh failures, holder-only mounted layers, incomplete/unresolved graph edges, unavailable mount inventory, and mount-target collisions.
 - CI now runs Ruff, builds wheel and source distributions, smoke-imports the wheel, and runs 93 regression tests per Python version.
