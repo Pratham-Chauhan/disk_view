@@ -52,13 +52,13 @@ Better visibility is a modest but meaningful contribution to better computing: i
 
 ### On the roadmap
 
-The next stage is to make the information more trustworthy and the storage model more complete before adding further capabilities.
+The baseline correctness work and structured Linux storage inventory are implemented. Disk View discovers block topology with lsblk, reconciles mount instances with findmnt, and enriches filesystem identity with blkid.
 
 Planned work includes:
 
 - Correct filesystem capacity accounting and robust handling of unusual or empty device inventories.
 - More reliable mount-state discovery and refresh behaviour.
-- Structured storage topology, including layered devices and less common filesystem types.
+- A more comprehensive TUI overview and topology explorer.
 - Optional SMART and NVMe health information.
 - A clearer storage overview and detail explorer.
 - On-demand directory usage analysis to find where filesystem space is being consumed.
@@ -77,8 +77,8 @@ See the [development roadmap](increments/ROADMAP.md) and [increment plans](incre
 
 The application currently uses:
 
+- Linux `lsblk`, `findmnt`, and `blkid` from util-linux for read-only storage discovery.
 - [Textual](https://textual.textualize.io/) for the terminal user interface.
-- [diskinfo](https://pypi.org/project/diskinfo/) for disk and partition discovery.
 - [Pydantic](https://docs.pydantic.dev/) for data models.
 
 Basic inspection is intended to run as an ordinary user. Mounting and unmounting generally require appropriate system privileges. SMART model-family enrichment is not part of mandatory discovery. Base inventory does not invoke `smartctl` or request elevated privileges.
@@ -164,7 +164,8 @@ Each increment is divided into sprints with deliverables and testable acceptance
 
 - [Development plan and status](increments/README.md)
 - [Full roadmap and milestones](increments/ROADMAP.md)
-- [Current priority: INC-001 — Correctness and reliability](increments/INC-001-correctness.md)
+- [Completed: INC-001 — Correctness and reliability](increments/INC-001-correctness.md)  
+[Current priority: INC-002 — Storage topology and intelligence](increments/INC-002-storage-model.md)
 
 ### Running the tests
 
