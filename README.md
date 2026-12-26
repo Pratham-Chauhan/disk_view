@@ -43,10 +43,13 @@ Better visibility is a modest but meaningful contribution to better computing: i
 
 - **Structured storage inventory** — discover block-device topology with `lsblk`, retain layered nodes and unfamiliar device/filesystem types, and expose parent/backing relationships.
 - **Filesystem and mount inventory** — reconcile filesystem identity with `blkid` and actual mount instances with `findmnt`.
-- **Disk and partition overview** — display detected block devices and their partitions.
-- **Visual capacity indicators** — show partition usage with compact bars.
-- **Keyboard-first navigation** — move through devices and partitions using Vim-style keys or the arrow keys.
-- **Partition and layer details** — inspect device identity, parent/backing relationships, transport, filesystem type/version, labels, UUIDs, capacity, and mount points.
+- **Storage overview** — see top-level devices, storage-layer count, mount instances, aggregate top-level capacity, and known health warnings.
+- **Hierarchical topology explorer** — navigate disks, partitions, mapper layers and other block nodes while retaining parent/child context.
+- **Filesystem capacity indicators** — see filesystem size, used capacity, available-to-user capacity and utilisation where the host exposes those measurements.
+- **Keyboard-first navigation** — move through the topology using Vim-style keys or the arrow keys.
+- **Search and sorting** — filter by device name, path, filesystem, UUID, model or mount point; sort by name, capacity or mount point.
+- **Detailed storage inspection** — inspect identity, parent/backing relationships, transport, filesystem type/version, labels, UUIDs, mount targets and capacity semantics.
+- **Optional device health** — request SMART or NVMe telemetry on demand for a selected physical disk; health is distinct from filesystem utilisation.
 - **Mount and unmount** — invoke basic mount and unmount operations for selected partitions.
 - **Usage display toggle** — switch the partition summary between used-space and free-space views.
 - **Partition filtering** — cycle through visibility modes to reduce clutter from smaller partitions.
@@ -54,16 +57,14 @@ Better visibility is a modest but meaningful contribution to better computing: i
 
 ### On the roadmap
 
-The correctness and structured-inventory foundations are implemented. The next product stage is to make the richer storage model easier to navigate and understand.
-
-Planned work includes:
+The correctness, structured-inventory and storage-console foundations are implemented. Planned work includes:
 
 - A more comprehensive TUI overview and topology explorer.
 - Optional SMART and NVMe health indicators in the interface.
 - On-demand directory usage analysis to find where filesystem space is being consumed.
 - Carefully guarded storage operations with explicit confirmation and verified outcomes.
 
-See the [development roadmap](increments/ROADMAP.md) and [increment plans](increments/README.md) for the delivery sequence, milestones, sprint scopes, and acceptance criteria. INC-001 and INC-002 are complete; INC-003 is the next planned stage. Planned capabilities should not be mistaken for features already implemented.
+See the [development roadmap](increments/ROADMAP.md) and [increment plans](increments/README.md) for the delivery sequence, milestones, sprint scopes, and acceptance criteria. INC-001, INC-002 and INC-003 are complete; INC-004 is the next planned stage. Planned capabilities should not be mistaken for features already implemented.
 
 ## Installation
 
@@ -77,11 +78,11 @@ See the [development roadmap](increments/ROADMAP.md) and [increment plans](incre
 The application currently uses:
 
 - Linux `lsblk`, `findmnt`, and `blkid` from util-linux for read-only storage discovery.
-- Optional `smartctl` and `nvme` command-line utilities for on-demand health data through the `DeviceManager` API; neither is required for normal inventory.
+- Optional `smartctl` and `nvme` command-line utilities for on-demand health data; neither is required for normal inventory.
 - [Textual](https://textual.textualize.io/) for the terminal user interface.
 - [Pydantic](https://docs.pydantic.dev/) for data models.
 
-Basic inspection is intended to run as an ordinary user. Mounting and unmounting generally require appropriate system privileges. SMART model-family enrichment is not part of mandatory discovery. Base inventory does not invoke `smartctl` or request elevated privileges.
+Basic inspection is intended to run as an ordinary user. Mounting and unmounting generally require appropriate system privileges. Health telemetry is explicitly requested from the interface and is not part of mandatory discovery. Base inventory does not invoke `smartctl` or request elevated privileges.
 
 ### Install from source
 
@@ -122,16 +123,20 @@ disk-view
 
 | Key | Action |
 |:---:|---|
-| `j` / `↓` | Move to the next block device |
-| `k` / `↑` | Move to the previous block device |
-| `h` / `←` | Move to the previous partition |
-| `l` / `→` | Move to the next partition |
-| `i` | Show details for the selected partition |
-| `m` | Mount the selected partition |
-| `M` | Unmount the selected partition |
-| `u` | Toggle used-space / free-space display |
-| `p` | Cycle visibility: all, hide partitions smaller than 100 MiB, hide partitions up to 1 GiB |
-| `r` | Refresh the device inventory |
+| `j` / `↓` | Move to the next topology node |
+| `k` / `↑` | Move to the previous topology node |
+| `h` / `←` | Collapse the selected node or move to its parent |
+| `l` / `→` | Expand the selected node or move to a child |
+| `Enter` | Select the highlighted node |
+| `Space` | Expand or collapse the highlighted node |
+| `/` | Focus the search field |
+| `s` | Focus the sort selector |
+| `H` | Request optional SMART / NVMe health for a physical disk |
+| `m` | Mount the selected filesystem-bearing node |
+| `M` | Unmount the selected filesystem-bearing node |
+| `r` | Refresh the storage inventory |
+| `p` | Expand or collapse all top-level branches |
+| `i` | Return focus to the topology explorer |
 | `q` | Quit |
 
 The exact set of visible partitions depends on the devices and filesystems detected by the host system.
@@ -165,7 +170,9 @@ Each increment is divided into sprints with deliverables and testable acceptance
 - [Development plan and status](increments/README.md)
 - [Full roadmap and milestones](increments/ROADMAP.md)
 - [Completed: INC-001 — Correctness and reliability](increments/INC-001-correctness.md)  
-[Current increment: INC-002 — Storage topology and intelligence](increments/INC-002-storage-model.md)
+[Completed: INC-002 — Storage topology and intelligence](increments/INC-002-storage-model.md)  
+[Completed: INC-003 — TUI interaction and storage overview](increments/INC-003-interaction.md)  
+[Current increment: INC-004 — Filesystem usage analysis](increments/INC-004-usage-analysis.md)
 
 ### Running the tests
 
