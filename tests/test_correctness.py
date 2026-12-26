@@ -55,6 +55,13 @@ class CapacityModelTests(unittest.TestCase):
         self.assertIsNone(part.free_percent)
         self.assertIn("exceeds total", part.capacity_warning)
 
+    def test_negative_capacity_measurements_are_reported(self):
+        part = self.make_partition(filesystem_size=1000, free_size=-1)
+        self.assertIsNone(part.used_size)
+        self.assertIsNone(part.used_percent)
+        self.assertIsNone(part.free_percent)
+        self.assertIn("negative", part.capacity_warning)
+
     def test_contradictory_available_capacity_suppresses_percentages(self):
         part = self.make_partition(filesystem_size=1000, free_size=300, available_size=400)
         self.assertIsNone(part.used_size)
