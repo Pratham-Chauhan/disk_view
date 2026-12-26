@@ -332,14 +332,23 @@ class DeviceManager:
             if fstype in ("", "unknown") and not node.filesystem_uuid:
                 continue
             identity = node.filesystem_uuid or node.path or node.id
-            filesystems[identity] = FilesystemInfo(
-                identity=identity, source=node.path, filesystem_type=fstype,
-                version=node.filesystem_version, label=node.filesystem_label,
-                uuid=node.filesystem_uuid, size=node.filesystem_size,
-                used=node.filesystem_used, available=node.filesystem_available,
-                mount_targets=list(dict.fromkeys(
-                    node.mount_points + by_source.get(node.path, []))),
-            )
+            targets = list(dict.fromkeys(
+                node.mount_points + by_source.get(node.path, [])))
+            current = filesystems.get(identity)
+            if current is None:
+                filesystems[identity] = FilesystemInfo(
+                    identity=identity, source=node.path, sources=[node.path] if node.path else [],
+                    filesystem_type=fstype, version=node.filesystem_version,
+                    label=node.filesystem_label, uuid=node.filesystem_uuid,
+                    size=node.filesystem_size, used=node.filesystem_used,
+                    available=node.filesystem_available, mount_targets=targets,
+                )
+            else:
+                if node.path and node.path not in current.sources:
+                    current.sources.append(node.path)
+                current.mount_targets = list(dict.fromkeys(current.mount_targets + targets))
+                if current.filesystem_type == "unknown" and fstype != "unknown":
+                    current.filesystem_type = fstype
         return list(filesystems.values())
 
     def _partition_from_node(self, node, root_name):
@@ -365,7 +374,8 @@ class DeviceManager:
             filesystem_size=total, free_size=free, available_size=available,
             free_size_str=self._human_bytes(free), mount_points=points,
             mount_point=points[0] if points else "", node_id=node.id,
-            parent_id=node.parent_id, node_type=node.node_type,
+            parent_id=node.parent_id, backing_devices=node.backing_devices,
+            holders=node.holders, node_type=node.node_type,
             partition_uuid=node.partition_uuid, partition_type=node.partition_type,
             filesystem_version=node.filesystem_version, vendor=node.vendor,
             model=node.model, serial=node.serial, transport=node.transport, major_minor=node.major_minor,
