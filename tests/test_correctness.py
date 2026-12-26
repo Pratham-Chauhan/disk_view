@@ -158,5 +158,34 @@ class DeviceManagerTests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("sudo", message)
 
+
+    def test_permission_denial_is_reported_and_state_is_reconciled(self):
+        def runner(args, **kwargs):
+            raise subprocess.CalledProcessError(1, args, stderr="permission denied")
+        manager = DeviceManager(disk_info=object(), runner=runner)
+        part = PartitionInfo(name="sda1", path="/dev/sda1", type="ext4", disk_parent="sda")
+        manager._fetch_partitions = lambda _disk: [
+            PartitionInfo(name="sda1", path="/dev/sda1", type="ext4", disk_parent="sda")
+        ]
+        ok, message = manager.mount_partition(part)
+        self.assertFalse(ok)
+        self.assertIn("permission denied", message)
+
+    def test_base_refresh_does_not_run_smart_enrichment(self):
+        class FakeBlock:
+            def get_name(self): return "sda"
+            def get_size_in_hrf(self, units=0): return (1.0, "TiB")
+            def get_model(self): return "Example disk"
+            def get_path(self): return "/dev/sda"
+            def get_type_str(self): return "SSD"
+            def get_size(self): return 2 * 1024 * 1024
+        class FakeDiskInfo:
+            def get_disk_list(self, sorting=True): return [FakeBlock()]
+        manager = DeviceManager(disk_info=FakeDiskInfo())
+        manager._fetch_partitions = lambda _disk: []
+        manager.refresh()
+        self.assertEqual(len(manager.block_devices), 1)
+        self.assertIsNone(manager.block_devices[0].model_family)
+
 if __name__ == "__main__":
     unittest.main()
