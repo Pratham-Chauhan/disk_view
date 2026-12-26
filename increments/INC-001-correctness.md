@@ -145,6 +145,13 @@ The new `tests/test_correctness.py` covers filesystem-versus-partition accountin
 - **GitHub Actions:** [run 51919496333](https://github.com/zharia/disk_view/actions/runs/51919496333) passed on Ubuntu for Python 3.10, 3.11, 3.12, and 3.13. Each matrix job installed the declared project dependencies, compiled the application and tests, and passed all 19 tests, including the read-only host inventory smoke test and empty-inventory Textual test.
 - **Environment limitation:** no real mount or unmount was performed; those operations are deliberately exercised only through mocked subprocess boundaries. The GitHub Actions Linux smoke test exercised real read-only device discovery and mount-table inspection.
 
+### Post-delivery capacity hardening
+
+- Contradictory filesystem measurements are no longer clamped into plausible values. Negative totals/used/free/available values, free capacity above total, available capacity above free, and used capacity above total are marked unavailable with a diagnostic.
+- Derived used/free percentages are suppressed when the underlying measurements are inconsistent.
+- The device detail pane explicitly displays capacity validation status and suppresses impossible utilisation percentages.
+- Regression cases cover contradictory free/available values and source measurements where used bytes exceed total bytes.
+
 ### M0 result
 
 **M0 passed.** Implementation, mocked failure-path coverage, empty-inventory TUI coverage, real read-only Linux inventory discovery, dependency installation, and the Python 3.10–3.13 CI matrix are complete. Mount and unmount mutations remain mocked by design; no host storage was changed during verification.
