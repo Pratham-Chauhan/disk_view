@@ -1,4 +1,5 @@
 import json
+import os
 import shutil
 import tempfile
 from concurrent.futures import Future
@@ -156,10 +157,13 @@ class DeviceManagerTests(unittest.TestCase):
         target = os.path.join(manager.MOUNT_ROOT, "disk-id")
         part = PartitionInfo(name="sda1", path="/dev/sda1", type="ext4",
                              uuid="disk-id", disk_parent="sda")
-        manager._fetch_partitions = lambda _disk: [
+        refreshed = [
             PartitionInfo(name="sda1", path="/dev/sda1", type="ext4", uuid="disk-id",
-                          disk_parent="sda", mount_points=[target])
+                          disk_parent="sda"),
+            PartitionInfo(name="sda1", path="/dev/sda1", type="ext4", uuid="disk-id",
+                          disk_parent="sda", mount_points=[target]),
         ]
+        manager._fetch_partitions = lambda _disk: refreshed.pop(0)
         ok, message = manager.mount_partition(part)
         self.assertTrue(ok)
         self.assertEqual(message, "")
