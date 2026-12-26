@@ -141,7 +141,7 @@ The new `tests/test_correctness.py` covers filesystem-versus-partition accountin
 ### Verification record
 
 - **Local command:** `python -m unittest discover -s tests -v`
-- **Result:** 15 isolated regression cases passed in the available local harness.
+- **Result:** 16 isolated regression cases passed in the available local harness.
 - **Environment limitation:** this execution environment did not have `diskinfo` or `textual` installed and could not reach package indexes. The unit harness supplied a minimal import stub for diskinfo; it did not exercise real udev discovery, findmnt integration against host devices, or a live Textual session. No real mount or unmount was performed.
 - **CI:** no repository Actions workflow was present in the inspected tree, so no remote CI result is claimed.
 
