@@ -559,8 +559,8 @@ class DeviceManager:
         device_class = "nvme" if node.transport.lower() == "nvme" or node.name.lower().startswith("nvme") else "ata-or-other"
         nvme_available = bool(shutil.which("nvme"))
         smartctl_available = bool(shutil.which("smartctl"))
-        self._capabilities["nvme"] = nvme_available
-        self._capabilities["smartctl"] = smartctl_available
+        self._set_capability("nvme", nvme_available)
+        self._set_capability("smartctl", smartctl_available)
         if device_class == "nvme" and nvme_available:
             try:
                 result = self._run_readonly(
