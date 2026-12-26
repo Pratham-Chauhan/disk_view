@@ -96,6 +96,7 @@ class BlockDevice(BaseModel):
     name: str
     path: str
     type: str = "UNKNOWN"
+    node_type: str = "unknown"
     size: int = 0
     size_str: str = "N/A"
     identity: str = ""
