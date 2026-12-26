@@ -571,7 +571,7 @@ class DeviceManager:
                             if isinstance(value, (str, int, float, bool)):
                                 metrics.append(self._health_metric(
                                     key, value, "", "NVMe health-log field", "smartctl"))
-                    status = "healthy" if smart_status is True else (
+                    status = ("healthy" if result.returncode == 0 else "warning") if smart_status is True else (
                         "failed" if smart_status is False else "unknown")
                     if result.returncode not in (0, 2) and not metrics:
                         status = "unavailable"
