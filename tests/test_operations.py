@@ -96,6 +96,7 @@ class ConvenienceOperationTests(unittest.TestCase):
         self.assertEqual(content, "kernel warning")
         self.assertEqual(source, "journalctl")
         self.assertEqual(calls[0][0], "journalctl")
+        self.assertIn("--priority=warning", calls[0])
         self.assertNotIn("sudo", calls[0])
 
     def test_kernel_diagnostics_falls_back_to_dmesg(self):
