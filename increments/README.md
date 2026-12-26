@@ -23,7 +23,7 @@ Sprint labels indicate order, not fixed calendar duration. Split oversized work 
 
 | Increment | Theme | Status |
 |---|---|---|
-| INC-001 | Correctness and reliability of existing behaviour | **Next** |
+| INC-001 | Correctness and reliability of existing behaviour | Implementation complete; host verification outstanding |
 | INC-002 | Storage topology and trustworthy device/filesystem intelligence | Planned |
 | INC-003 | TUI interaction and storage overview | Planned |
 | INC-004 | Filesystem usage analysis | Planned |
