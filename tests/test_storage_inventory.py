@@ -336,8 +336,10 @@ class StructuredInventoryTests(unittest.TestCase):
         manager = DeviceManager(runner=lambda *a, **k: None)
         node = StorageNode(id="253:0", name="dm-0", kernel_name="dm-0")
         def listdir(path):
-            if path.endswith("/slaves"): return ["sda2"]
-            if path.endswith("/holders"): return ["dm-1"]
+            if path.endswith("/slaves"):
+                return ["sda2"]
+            if path.endswith("/holders"):
+                return ["dm-1"]
             return []
         with patch("disk_view.disk_utils.os.listdir", side_effect=listdir):
             manager._read_sysfs_edges(node)
