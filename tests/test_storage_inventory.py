@@ -140,6 +140,9 @@ class StructuredInventoryTests(unittest.TestCase):
         by_name = {node.name: node for node in manager.storage_nodes.values()}
         self.assertEqual(by_name["nvme0n1"].transport, "nvme")
         self.assertEqual(by_name["sdc"].transport, "usb")
+        device_by_name = {device.name: device for device in manager.block_devices}
+        self.assertEqual(device_by_name["nvme0n1"].type, "NVME")
+        self.assertEqual(device_by_name["nvme0n1"].node_type, "disk")
         self.assertEqual(by_name["dm-1"].node_type, "crypt")
         self.assertEqual(by_name["vg0-root"].node_type, "lvm")
         self.assertEqual(by_name["vg0-root"].parent_id, by_name["dm-1"].id)
