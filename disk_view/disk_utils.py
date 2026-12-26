@@ -44,6 +44,8 @@ class DeviceManager:
         self._filesystems: List[FilesystemInfo] = []
         self._mounts: List[MountInstance] = []
         self._last_error: Optional[str] = None
+        self._capabilities: Dict[str, bool] = {}
+        self._warnings: List[str] = []
         self._refresh_lock = threading.Lock()
         self._health_lock = threading.Lock()
         self._health_cache: Dict[str, DeviceHealth] = {}
@@ -63,6 +65,10 @@ class DeviceManager:
     def mounts(self): return self._mounts
     @property
     def last_error(self): return self._last_error
+    @property
+    def capabilities(self): return dict(self._capabilities)
+    @property
+    def warnings(self): return list(self._warnings)
 
     def get_all_partitions(self, block): return self._partitions.get(block.name, [])
     def get_partitons_count(self, block): return len(self.get_all_partitions(block))
@@ -144,10 +150,12 @@ class DeviceManager:
                     payload = json.loads(result.stdout or "{}")
                     if not isinstance(payload.get("blockdevices", []), list):
                         raise ValueError("lsblk JSON has no blockdevices array")
+                    self._capabilities["lsblk"] = True
                     return payload
                 errors.append((result.stderr or result.stdout or "lsblk failed").strip())
             except (OSError, subprocess.SubprocessError, ValueError, TypeError) as error:
                 errors.append(str(error))
+        self._capabilities["lsblk"] = False
         raise RuntimeError("Unable to read block inventory: " + "; ".join(x for x in errors if x))
 
     def _read_blkid(self):
@@ -155,7 +163,12 @@ class DeviceManager:
         try:
             result = self._run_readonly(["blkid", "--output", "export"], timeout=5)
             if result.returncode not in (0, 2):
+                self._capabilities["blkid"] = False
+                self._warnings.append("blkid is unavailable or could not read device signatures; filesystem identifiers may be incomplete.")
                 return {}
+            self._capabilities["blkid"] = True
+            if result.returncode == 2:
+                self._warnings.append("blkid returned a partial or ambiguous signature result.")
             records, current = {}, {}
             for line in (result.stdout or "").splitlines() + [""]:
                 if not line.strip():
@@ -166,7 +179,9 @@ class DeviceManager:
                     key, value = line.split("=", 1)
                     current[key] = value
             return records
-        except (OSError, subprocess.SubprocessError):
+        except (OSError, subprocess.SubprocessError) as error:
+            self._capabilities["blkid"] = False
+            self._warnings.append(f"blkid enrichment unavailable: {error}")
             return {}
 
     def _read_mounts(self):
@@ -180,6 +195,7 @@ class DeviceManager:
                 result = self._run_readonly(command, timeout=5)
                 if result.returncode:
                     continue
+                self._capabilities["findmnt"] = True
                 data = json.loads(result.stdout or "{}")
                 mounts = []
                 def visit(entries):
@@ -202,6 +218,8 @@ class DeviceManager:
                 return mounts
             except (OSError, subprocess.SubprocessError, ValueError, TypeError):
                 continue
+        self._capabilities["findmnt"] = False
+        self._warnings.append("findmnt is unavailable or could not read the current mount namespace; mount details may be incomplete.")
         return []
 
     def _read_sysfs_edges(self, node):
@@ -390,6 +408,8 @@ class DeviceManager:
         )
 
     def _refresh_structured(self):
+        self._capabilities = {}
+        self._warnings = []
         payload = self._read_lsblk()
         blkid_records = self._read_blkid()
         mounts = self._read_mounts()
@@ -528,7 +548,11 @@ class DeviceManager:
         if node is None:
             raise KeyError(f"Unknown storage node: {node_id}")
         device_class = "nvme" if node.transport.lower() == "nvme" or node.name.lower().startswith("nvme") else "ata-or-other"
-        if device_class == "nvme" and shutil.which("nvme"):
+        nvme_available = bool(shutil.which("nvme"))
+        smartctl_available = bool(shutil.which("smartctl"))
+        self._capabilities["nvme"] = nvme_available
+        self._capabilities["smartctl"] = smartctl_available
+        if device_class == "nvme" and nvme_available:
             try:
                 result = self._run_readonly(
                     ["nvme", "smart-log", node.path, "--output-format=json"], timeout=5)
@@ -566,7 +590,7 @@ class DeviceManager:
             except (OSError, subprocess.SubprocessError, ValueError, TypeError):
                 pass
 
-        if shutil.which("smartctl"):
+        if smartctl_available:
             try:
                 result = self._run_readonly(["smartctl", "--json", "-a", node.path], timeout=5)
                 payload = json.loads(result.stdout or "{}")
