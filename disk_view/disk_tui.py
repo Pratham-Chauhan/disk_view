@@ -14,6 +14,10 @@ from .disk_utils import DeviceManager
 device_manager = DeviceManager()
 
 
+class DetailPanel(Static):
+    can_focus = True
+
+
 def format_bytes(value):
     """Format a byte count without inventing a value for missing measurements."""
     if value is None:
@@ -77,7 +81,7 @@ class DiskTuiApp(App):
         with Horizontal(id="workspace"):
             yield Tree("Storage topology", id="topology")
             with Vertical(id="detail-panel"):
-                yield Static("Select a storage node to inspect its details.", id="details")
+                yield DetailPanel("Select a storage node to inspect its details.", id="details", markup=False)
                 yield Static("Health is queried on demand. Press H on a physical disk.", id="health")
         yield Footer()
 
@@ -339,6 +343,22 @@ class DiskTuiApp(App):
         workspace = self.query_one("#workspace", Horizontal)
         tree = self.query_one("#topology", Tree)
         details = self.query_one("#detail-panel", Vertical)
+        toolbar = self.query_one("#toolbar", Horizontal)
+        search = self.query_one("#search", Input)
+        sort = self.query_one("#sort", Select)
+        overview = self.query_one("#overview", Static)
+        if event.size.width < 60:
+            toolbar.styles.layout = "vertical"
+            toolbar.styles.height = 5
+            search.styles.width = "100%"
+            sort.styles.width = "100%"
+            overview.styles.height = 4
+        else:
+            toolbar.styles.layout = "horizontal"
+            toolbar.styles.height = 3
+            search.styles.width = "1fr"
+            sort.styles.width = 32
+            overview.styles.height = 3
         if event.size.width < 100:
             workspace.styles.layout = "vertical"
             tree.styles.width = "100%"
@@ -395,7 +415,7 @@ class DiskTuiApp(App):
         self.query_one("#sort", Select).focus()
 
     def action_focus_details(self):
-        self.query_one("#topology", Tree).focus()
+        self.query_one("#details", DetailPanel).focus()
 
     def action_show_info(self):
         self.action_focus_details()
