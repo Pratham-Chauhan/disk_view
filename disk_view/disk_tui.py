@@ -273,13 +273,17 @@ class DiskTuiApp(App):
         roots = [nodes[key] for key in device_manager.roots if key in nodes]
         mounts = device_manager.mounts
         health = device_manager.health_cache
-        capacity = sum(node.size for node in roots)
+        largest = max(roots, key=lambda node: node.size, default=None)
+        largest_label = (
+            f"LARGEST ROOT NODE  {largest.name} {format_bytes(largest.size)}"
+            if largest else "LARGEST ROOT NODE  Unknown"
+        )
         warnings = sum(1 for item in health.values() if item.status == "warning")
         text = (
             f"DEVICES  {len(roots)}     "
             f"STORAGE LAYERS  {len(nodes)}     "
             f"MOUNT INSTANCES  {len(mounts)}     "
-            f"TOP-LEVEL CAPACITY  {format_bytes(capacity)}     "
+            f"{largest_label}     "
             f"HEALTH WARNINGS  {warnings}"
         )
         self.query_one("#overview", Static).update(text)
