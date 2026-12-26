@@ -2,6 +2,7 @@ import json
 import subprocess
 import sys
 import unittest
+from unittest.mock import patch
 
 from disk_view.disk_utils import DeviceManager, BLOCK_SIZE
 from disk_view.models import PartitionInfo
@@ -216,7 +217,7 @@ class EmptyInventoryTuiTests(unittest.IsolatedAsyncioTestCase):
         manager._block_devices = []
         manager._partitions = {}
         try:
-            with unittest.mock.patch.object(manager, "refresh", lambda: None):
+            with patch.object(manager, "refresh", lambda: None):
                 app = disk_tui.DiskTuiApp()
                 async with app.run_test() as pilot:
                     await pilot.press("j", "k", "h", "l", "m", "M", "i", "r")
