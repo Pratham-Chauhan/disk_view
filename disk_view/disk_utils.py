@@ -7,6 +7,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import threading
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -19,6 +20,8 @@ from .models import (
 
 class DeviceManager:
     """Collect a loss-minimising view of Linux block, filesystem and mount layers."""
+
+    MOUNT_ROOT = "/mnt"
 
     NON_FILESYSTEM_SIGNATURES = {
         "crypto_luks", "lvm2_member", "linux_raid_member",
@@ -387,26 +390,55 @@ class DeviceManager:
     def _partition_from_node(self, node, root_name):
         total = node.filesystem_size
         used = node.filesystem_used
-        free = max(0, total - used) if total is not None and used is not None else None
         available = node.filesystem_available
+        warning = ""
+        free = None
+
+        if total is not None and total < 0:
+            warning = "Filesystem total capacity is negative; capacity is unavailable."
+            total = None
+        if used is not None and used < 0:
+            warning = "Filesystem used capacity is negative; capacity is unavailable."
+        elif total is not None and used is not None:
+            if used > total:
+                warning = "Filesystem used capacity exceeds total capacity; capacity is unavailable."
+            else:
+                free = total - used
+        if available is not None and (
+            available < 0 or (free is not None and available > free)
+            or (total is not None and available > total)
+        ):
+            warning = "Filesystem available capacity is inconsistent with total/free capacity."
+            available = None
         points = list(node.mount_points)
         if points:
             try:
                 stats = os.statvfs(points[0])
                 block_bytes = stats.f_frsize or stats.f_bsize
-                total = stats.f_blocks * block_bytes
-                free = stats.f_bfree * block_bytes
-                available = stats.f_bavail * block_bytes
+                observed_total = stats.f_blocks * block_bytes
+                observed_free = stats.f_bfree * block_bytes
+                observed_available = stats.f_bavail * block_bytes
+                if (
+                    block_bytes <= 0 or observed_total < 0 or observed_free < 0
+                    or observed_available < 0 or observed_free > observed_total
+                    or observed_available > observed_free
+                ):
+                    raise ValueError("statvfs returned contradictory filesystem capacity values")
+                total, free, available = observed_total, observed_free, observed_available
+                warning = ""
             except OSError:
                 pass
+            except ValueError as error:
+                total = free = available = None
+                warning = str(error)
         return PartitionInfo(
             name=node.name, path=node.path, type=node.filesystem_type,
             part_name=node.partition_label, label=node.filesystem_label,
             uuid=node.filesystem_uuid, signature_uuid=node.signature_uuid, disk_parent=root_name,
             size=node.size, size_str=self._human_bytes(node.size),
             filesystem_size=total, free_size=free, available_size=available,
-            free_size_str=self._human_bytes(free), mount_points=points,
-            mount_point=points[0] if points else "", node_id=node.id,
+            free_size_str=self._human_bytes(free), capacity_warning=warning,
+            mount_points=points, mount_point=points[0] if points else "", node_id=node.id,
             parent_id=node.parent_id, parent_name=node.parent_name,
             backing_devices=node.backing_devices,
             holders=node.holders, node_type=node.node_type,
@@ -672,34 +704,47 @@ class DeviceManager:
         return self._runner(["sudo", *args], capture_output=True, text=True, timeout=15, check=True)
 
     def eject_device(self, node_id: str) -> Tuple[bool, str]:
-        """Power off an explicitly selected removable/USB disk via udisks2.
-
-        Refuses disks with mounted descendants. Success is accepted only when a
-        subsequent inventory refresh no longer reports the selected device.
-        """
-        node = self._storage_nodes.get(node_id)
-        if node is None or node.node_type.lower() != "disk" or not node.path:
+        """Power off a selected removable/USB disk after a fresh graph-wide check."""
+        selected = self._storage_nodes.get(node_id)
+        if selected is None or selected.node_type.lower() != "disk" or not selected.path:
             return False, "Select a detected physical disk before requesting eject."
+        selected_path = selected.path
+        selected_major_minor = selected.major_minor
+
+        if not self.refresh():
+            return False, f"Cannot verify current storage state; power-off was not attempted: {self.last_error}"
+        node = self._storage_nodes.get(node_id)
+        if (
+            node is None or node.path != selected_path
+            or (selected_major_minor and node.major_minor != selected_major_minor)
+            or node.node_type.lower() != "disk"
+        ):
+            return False, "The selected disk changed or disappeared during refresh; select it again."
+
         transport = (node.transport or "").casefold()
-        if node.removable is not True and transport not in {"usb"}:
+        if node.removable is not True and transport != "usb":
             return False, "Safe power-off is supported only for disks identified as removable or USB."
-        descendants = set()
-        pending = list(node.children)
+
+        visited = set()
+        pending = [node.id]
         while pending:
             identity = pending.pop()
-            if identity in descendants:
+            if identity in visited:
                 continue
-            descendants.add(identity)
-            child = self._storage_nodes.get(identity)
-            if child is not None:
-                pending.extend(child.children)
-                if child.mount_points:
-                    return False, (
-                        f"Cannot power off {node.path}: descendant {child.path or child.name} "
-                        f"is mounted at {', '.join(child.mount_points)}."
-                    )
-        if node.mount_points:
-            return False, f"Cannot power off {node.path}: it is mounted at {', '.join(node.mount_points)}."
+            visited.add(identity)
+            current = self._storage_nodes.get(identity)
+            if current is None:
+                continue
+            if current.mount_points:
+                return False, (
+                    f"Cannot power off {node.path}: {current.path or current.name} "
+                    f"is mounted at {', '.join(current.mount_points)}."
+                )
+            # Children represent the lsblk/partition tree. Holders represent
+            # upper layers (for example device-mapper) that depend on this node.
+            pending.extend(current.children)
+            pending.extend(current.holders)
+
         try:
             self._runner(
                 ["udisksctl", "power-off", "--block-device", node.path],
@@ -710,19 +755,87 @@ class DeviceManager:
         if not self.refresh():
             return False, f"Power-off was requested, but device removal could not be verified: {self.last_error}"
         if node_id in self._storage_nodes or any(
-            current.path == node.path for current in self._storage_nodes.values()
+            current.path == selected_path for current in self._storage_nodes.values()
         ):
             return False, "Power-off command completed, but the device remains in the refreshed inventory."
         return True, ""
 
+    def _mount_target(self, part) -> Tuple[Optional[str], str]:
+        root = os.path.abspath(self.MOUNT_ROOT)
+        try:
+            root_info = os.lstat(root)
+        except OSError as error:
+            return None, f"Mount root is unavailable: {error}"
+        if stat.S_ISLNK(root_info.st_mode) or not stat.S_ISDIR(root_info.st_mode):
+            return None, "Mount root must be a real directory, not a symlink or another file type."
+        if os.path.realpath(root) != root:
+            return None, "Mount root resolves through a symlink; refusing an ambiguous mount target."
+
+        candidate = part.uuid if re.fullmatch(r"[A-Za-z0-9._+-]{1,128}", part.uuid or "") else part.name
+        if not re.fullmatch(r"[A-Za-z0-9._+-]{1,128}", candidate or "") or candidate in {".", ".."}:
+            return None, "The filesystem identifier cannot be used as a safe mount-directory name."
+        target = os.path.join(root, candidate)
+        try:
+            if os.path.commonpath((root, target)) != root:
+                return None, "Proposed mount target escapes the mount root."
+            info = os.lstat(target)
+        except FileNotFoundError:
+            return target, ""
+        except OSError as error:
+            return None, f"Cannot inspect proposed mount target: {error}"
+        if stat.S_ISLNK(info.st_mode):
+            return None, "Proposed mount target is a symlink; refusing to follow it."
+        if not stat.S_ISDIR(info.st_mode):
+            return None, "Proposed mount target exists but is not a directory."
+        try:
+            with os.scandir(target) as entries:
+                if next(entries, None) is not None:
+                    return None, "Proposed mount target is not empty; refusing to obscure existing files."
+        except OSError as error:
+            return None, f"Cannot verify that proposed mount target is empty: {error}"
+        if os.path.ismount(target) or any(mount.target == target for mount in self._mounts):
+            return None, "Proposed mount target is already a mount point."
+        return target, ""
+
     def mount_partition(self, part) -> Tuple[bool, str]:
+        if not part.path or not part.path.startswith("/dev/"):
+            return False, "Selected item has no valid block-device path."
+        if not self.refresh():
+            return False, f"Cannot verify current storage state; mount was not attempted: {self.last_error}"
+        current = next((
+            candidate
+            for candidates in self._partitions.values()
+            for candidate in candidates
+            if candidate.path == part.path
+            and (not part.node_id or candidate.node_id == part.node_id)
+        ), None)
+        if current is None:
+            return False, "The selected filesystem is no longer present; refresh and select it again."
+        for field in (
+            "type", "uuid", "node_id", "mount_point", "mount_points",
+            "filesystem_size", "free_size", "available_size",
+        ):
+            setattr(part, field, getattr(current, field))
         if part.is_mounted:
             return True, "Already mounted."
         if part.type.lower() in {"", "unknown", "swap", "crypto_luks", "lvm2_member", "linux_raid_member"}:
             return False, "This partition does not have a supported mountable filesystem."
-        target = os.path.join("/mnt", part.uuid or part.name)
+
+        target, error = self._mount_target(part)
+        if error:
+            return False, error
+        if target is None:
+            return False, "Could not determine a safe mount target."
+        if any(mount.target == target for mount in self._mounts) or os.path.ismount(target):
+            return False, "Proposed mount target is already mounted."
         try:
-            self._run_privileged(["mkdir", "-p", target])
+            try:
+                os.lstat(target)
+                target_exists = True
+            except FileNotFoundError:
+                target_exists = False
+            if not target_exists:
+                self._run_privileged(["mkdir", "--", target])
             self._run_privileged(["mount", part.path, target])
         except (subprocess.SubprocessError, OSError) as error:
             self.refresh_partition_info(part)
