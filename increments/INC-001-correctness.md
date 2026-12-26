@@ -142,7 +142,7 @@ The new `tests/test_correctness.py` covers filesystem-versus-partition accountin
 
 - **Local command:** `python -m unittest discover -s tests -v`
 - **Local harness:** 17 domain regression cases passed using a minimal `diskinfo` import stub because the local execution environment lacked `diskinfo` and `textual`.
-- **GitHub Actions:** [run 51919496333](https://github.com/zharia/disk_view/actions/runs/51919337831) passed on Ubuntu for Python 3.10, 3.11, 3.12, and 3.13. Each matrix job installed the declared project dependencies, compiled the application and tests, and passed all 19 tests, including the read-only host inventory smoke test and empty-inventory Textual test.
+- **GitHub Actions:** [run 51919496333](https://github.com/zharia/disk_view/actions/runs/51919496333) passed on Ubuntu for Python 3.10, 3.11, 3.12, and 3.13. Each matrix job installed the declared project dependencies, compiled the application and tests, and passed all 19 tests, including the read-only host inventory smoke test and empty-inventory Textual test.
 - **Environment limitation:** no real mount or unmount was performed; those operations are deliberately exercised only through mocked subprocess boundaries. The GitHub Actions Linux smoke test exercised real read-only device discovery and mount-table inspection.
 
 ### M0 result
