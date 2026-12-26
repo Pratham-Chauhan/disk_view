@@ -149,6 +149,7 @@ class DiskTuiApp(App):
 
     def _rebuild_topology(self, preferred_id=None):
         tree = self.query_one("#topology", Tree)
+        tree.auto_expand = False
         if preferred_id is None:
             preferred_id = self.selected_node_id
         self._build_relationships()
@@ -205,7 +206,7 @@ class DiskTuiApp(App):
                 ancestor = nodes[ancestor].parent_id
             try:
                 tree_node = tree.get_node_by_id(self._tree_node_ids[target])
-                tree.select_node(tree_node)
+                tree.move_cursor(tree_node)
                 self.selected_node_id = target
                 self._show_node_details(target)
             except (AttributeError, KeyError, ValueError):
@@ -320,11 +321,6 @@ class DiskTuiApp(App):
         panel.update("\n".join(lines))
 
     def on_tree_node_highlighted(self, event: Tree.NodeHighlighted):
-        if event.node.data in device_manager.storage_nodes:
-            self.selected_node_id = event.node.data
-            self._show_node_details(self.selected_node_id)
-
-    def on_tree_node_selected(self, event: Tree.NodeSelected):
         if event.node.data in device_manager.storage_nodes:
             self.selected_node_id = event.node.data
             self._show_node_details(self.selected_node_id)
