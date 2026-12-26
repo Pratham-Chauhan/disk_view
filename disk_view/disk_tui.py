@@ -11,6 +11,8 @@ import os
 
 from .disk_utils import DeviceManager
 from .usage_tui import UsageScreen
+from .operation_screens import ConfirmOperationScreen, DiagnosticsScreen
+from .operations import collect_kernel_diagnostics, open_mount_point
 
 # One inventory snapshot is shared by the app and its worker callbacks.
 device_manager = DeviceManager()
@@ -54,6 +56,10 @@ class DiskTuiApp(App):
         ("s", "focus_sort", "Sort"),
         ("H", "check_health", "Device health"),
         ("u", "usage_analysis", "Filesystem usage"),
+        ("c", "copy_identifier", "Copy identifiers"),
+        ("o", "open_mount_point", "Open mount point"),
+        ("d", "show_diagnostics", "Kernel diagnostics"),
+        ("e", "eject_device", "Safe eject"),
         ("m", "mount_partition", "Mount"),
         ("M", "umount_partition", "Unmount"),
         ("r", "refresh", "Refresh"),
@@ -470,11 +476,12 @@ class DiskTuiApp(App):
 
     def _selected_partition(self):
         identity = self.selected_node_id
-        if not identity:
+        node = device_manager.storage_nodes.get(identity) if identity else None
+        if node is None:
             return None
         for partitions in device_manager.partitions.values():
             for partition in partitions:
-                if partition.node_id == identity or partition.path == device_manager.storage_nodes[identity].path:
+                if partition.node_id == identity or partition.path == node.path:
                     return partition
         return None
 
@@ -483,14 +490,37 @@ class DiskTuiApp(App):
         if partition is None:
             self.notify("Select a filesystem-bearing storage node first.", severity="warning")
             return
-        self._run_storage_operation("mount", partition)
+        target = os.path.join("/mnt", partition.uuid or partition.name)
+        details = (
+            f"Device: {partition.path}\nFilesystem: {partition.type}\n"
+            f"Proposed mount target: {target}\n\n"
+            "This changes the system mount table and may require polkit/sudo authorisation. "
+            "No formatting or filesystem modification will be performed."
+        )
+        self.push_screen(
+            ConfirmOperationScreen("Confirm filesystem mount", details, "Mount"),
+            lambda confirmed: self._run_storage_operation("mount", partition) if confirmed else None,
+        )
 
     def action_umount_partition(self):
         partition = self._selected_partition()
         if partition is None:
             self.notify("Select a filesystem-bearing storage node first.", severity="warning")
             return
-        self._run_storage_operation("unmount", partition)
+        targets = list(partition.mount_points) or ([partition.mount_point] if partition.mount_point else [])
+        if not targets:
+            self.notify("The selected filesystem is not mounted.", severity="warning")
+            return
+        details = (
+            f"Device: {partition.path}\nMount targets to unmount:\n"
+            + "\n".join(f"  • {target}" for target in targets)
+            + "\n\nApplications using these filesystems may receive I/O errors. "
+              "Unmount is not forced; busy targets will be reported."
+        )
+        self.push_screen(
+            ConfirmOperationScreen("Confirm filesystem unmount", details, "Unmount"),
+            lambda confirmed: self._run_storage_operation("unmount", partition) if confirmed else None,
+        )
 
     def _run_storage_operation(self, operation, partition):
         self.notify(f"{operation.title()} requested for {partition.path}…")
@@ -507,6 +537,89 @@ class DiskTuiApp(App):
             self.notify(message or f"{operation.title()} completed and verified for {path}.")
         else:
             self.notify(message, title=f"{operation.title()} not verified", severity="error")
+        self._update_overview()
+        self._rebuild_topology(self.selected_node_id)
+
+    def action_copy_identifier(self):
+        node = device_manager.storage_nodes.get(self.selected_node_id)
+        if node is None:
+            self.notify("Select a storage node first.", severity="warning")
+            return
+        values = [f"Device: {node.path or node.name}"]
+        if node.filesystem_uuid:
+            values.append(f"Filesystem UUID: {node.filesystem_uuid}")
+        if node.partition_uuid:
+            values.append(f"PARTUUID: {node.partition_uuid}")
+        if node.signature_uuid and node.signature_uuid not in {node.filesystem_uuid, node.partition_uuid}:
+            values.append(f"Signature UUID: {node.signature_uuid}")
+        self.copy_to_clipboard("\n".join(values))
+        self.notify("Selected device identifiers copied to the terminal clipboard.")
+
+    def action_open_mount_point(self):
+        node = device_manager.storage_nodes.get(self.selected_node_id)
+        if node is None or not node.mount_points:
+            self.notify("Select a mounted filesystem node first.", severity="warning")
+            return
+        target = sorted(node.mount_points, key=lambda value: (value.count("/"), value))[0]
+        def work():
+            result = open_mount_point(target)
+            self.call_from_thread(self._complete_open_mount_point, target, result)
+        self.run_worker(work, name="open-mount-point", group="storage-convenience",
+                        exclusive=True, thread=True, exit_on_error=False)
+
+    def _complete_open_mount_point(self, target, result):
+        success, message = result
+        if success:
+            self.notify(f"Opened mount point: {target}")
+        else:
+            self.notify(message, title="Open mount point", severity="error")
+
+    def action_show_diagnostics(self):
+        self.notify("Collecting recent kernel warnings and errors…")
+        def work():
+            content, source = collect_kernel_diagnostics()
+            self.call_from_thread(self._show_diagnostics, content, source)
+        self.run_worker(work, name="kernel-diagnostics", group="storage-convenience",
+                        exclusive=True, thread=True, exit_on_error=False)
+
+    def _show_diagnostics(self, content, source):
+        self.push_screen(DiagnosticsScreen(f"KERNEL DIAGNOSTICS · {source}", content))
+
+    def action_eject_device(self):
+        identity = self.selected_node_id
+        node = device_manager.storage_nodes.get(identity) if identity else None
+        if node is None or node.node_type.lower() != "disk":
+            self.notify("Select a physical disk before requesting safe eject.", severity="warning")
+            return
+        if node.removable is not True and (node.transport or "").casefold() != "usb":
+            self.notify("Safe eject is available only for disks identified as removable or USB.",
+                        severity="warning")
+            return
+        details = (
+            f"Device: {node.path}\nModel: {node.vendor} {node.model}\n"
+            f"Transport: {node.transport or 'unknown'}\n\n"
+            "The device will be asked to power off. All descendant filesystems must be unmounted. "
+            "This action disconnects the device from the running system."
+        )
+        self.push_screen(
+            ConfirmOperationScreen("Confirm device power-off", details, "Power off"),
+            lambda confirmed: self._run_eject(identity, node.path) if confirmed else None,
+        )
+
+    def _run_eject(self, identity, path):
+        self.notify(f"Requesting safe power-off for {path}…")
+        def work():
+            result = device_manager.eject_device(identity)
+            self.call_from_thread(self._complete_eject, path, result)
+        self.run_worker(work, name="storage-eject", group="storage-operation",
+                        exclusive=True, thread=True, exit_on_error=False)
+
+    def _complete_eject(self, path, result):
+        success, message = result
+        if success:
+            self.notify(f"Device powered off and removal verified: {path}.")
+        else:
+            self.notify(message, title="Device power-off not verified", severity="error")
         self._update_overview()
         self._rebuild_topology(self.selected_node_id)
 
