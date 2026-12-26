@@ -5,6 +5,7 @@ import unittest
 
 from disk_view.disk_utils import DeviceManager, BLOCK_SIZE
 from disk_view.models import PartitionInfo
+from disk_view import disk_tui
 
 
 class CapacityModelTests(unittest.TestCase):
@@ -205,6 +206,26 @@ class DeviceManagerTests(unittest.TestCase):
                 self.assertGreaterEqual(part.size, 0)
                 if part.used_size is not None:
                     self.assertGreaterEqual(part.used_size, 0)
+
+
+class EmptyInventoryTuiTests(unittest.IsolatedAsyncioTestCase):
+    async def test_empty_inventory_startup_navigation_and_refresh(self):
+        manager = disk_tui.device_manager
+        original_devices = manager._block_devices
+        original_partitions = manager._partitions
+        manager._block_devices = []
+        manager._partitions = {}
+        try:
+            with unittest.mock.patch.object(manager, "refresh", lambda: None):
+                app = disk_tui.DiskTuiApp()
+                async with app.run_test() as pilot:
+                    await pilot.press("j", "k", "h", "l", "m", "M", "i", "r")
+                    await pilot.pause()
+                    self.assertEqual(app.b_idx, 0)
+                    self.assertEqual(app.p_idx, 0)
+        finally:
+            manager._block_devices = original_devices
+            manager._partitions = original_partitions
 
 if __name__ == "__main__":
     unittest.main()
