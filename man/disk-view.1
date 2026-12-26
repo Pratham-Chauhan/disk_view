@@ -1,0 +1,115 @@
+.TH DISK-VIEW 1 "26 December 2026" "disk_view 0.3.0" "User Commands"
+.SH NAME
+disk-view \- interactive Linux storage topology and filesystem explorer
+.SH SYNOPSIS
+.B disk-view
+.RI [ options ]
+.br
+.B python -m disk_view
+.RI [ options ]
+.SH DESCRIPTION
+.B disk-view
+opens a keyboard-driven terminal interface for inspecting Linux block devices,
+partitions, filesystems, mount points and filesystem usage. It presents storage
+topology and filesystem information gathered from host utilities.
+.PP
+The application is read-only during inventory and inspection. Mounting,
+unmounting and removable-device power-off are explicit state-changing
+operations, require confirmation, and may require host authorisation.
+.SH OPTIONS
+.TP
+.BR -h ", " --help
+Display command-line usage and exit.
+.TP
+.BR -V ", " --version
+Display the installed version and exit.
+.SH INTERACTIVE KEYS
+.TP
+.B j
+Move to the next topology node.
+.TP
+.B k
+Move to the previous topology node.
+.TP
+.B h
+Collapse the selected node or move to its parent.
+.TP
+.B l
+Expand the selected node or move to a child.
+.TP
+.B /
+Focus the search field.
+.TP
+.B s
+Focus the sort selector.
+.TP
+.B H
+Request optional SMART or NVMe health telemetry for a physical disk.
+.TP
+.B u
+Open read-only filesystem usage analysis for the selected mounted filesystem.
+.TP
+.B m
+Request a guarded mount of the selected filesystem.
+.TP
+.B M
+Request a guarded unmount of the selected filesystem.
+.TP
+.B r
+Refresh the storage inventory.
+.TP
+.B p
+Expand or collapse all top-level branches.
+.TP
+.B i
+Focus the selected-node details panel.
+.TP
+.B c
+Copy selected device and filesystem identifiers.
+.TP
+.B o
+Open the selected mount point in the desktop file manager.
+.TP
+.B d
+Show recent kernel warnings and errors.
+.TP
+.B e
+Request guarded power-off of a removable or USB disk.
+.TP
+.B q
+Quit the application.
+.SH REQUIREMENTS
+Linux and Python 3.10 or later. The
+.B lsblk
+utility from util-linux is required. The
+.B findmnt
+utility is required for mount-state verification and guarded mount, unmount
+and power-off operations. The
+.B blkid
+utility provides optional identity enrichment.
+.PP
+Optional health telemetry uses
+.BR smartctl (8)
+or
+.BR nvme (1)
+when installed. These tools are not required for normal inventory.
+.SH SAFETY
+Do not run the entire application as root merely to inspect storage. Review
+each confirmation before performing a state-changing operation. Disk View is
+not a partition editor, formatter, filesystem repair utility or backup tool.
+Maintain independent backups of important data.
+.SH FILES
+.TP
+.I /usr/share/man/man1/disk-view.1
+This manual page, when installed by the operating-system package manager.
+.SH SEE ALSO
+.BR lsblk (8),
+.BR findmnt (8),
+.BR blkid (8),
+.BR udisksctl (1)
+.SH AUTHORS
+Disk View contributors.
+.SH BUGS
+Report bugs and feature requests at
+.UR https://github.com/zharia/disk_view/issues
+.UE .
