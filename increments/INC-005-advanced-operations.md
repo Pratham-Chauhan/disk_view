@@ -22,7 +22,7 @@ Add useful operational actions only after inventory and state modelling are trus
 
 ## Delivery record
 
-Final verification: [GitHub Actions run 51924450507](https://github.com/zharia/disk_view/actions/runs/51924450507) passed on Python 3.10, 3.11, 3.12 and 3.13. Each job ran **66 tests** successfully.
+Final verification: [GitHub Actions run 51924617026](https://github.com/zharia/disk_view/actions/runs/51924617026) passed on Python 3.10, 3.11, 3.12 and 3.13. Each job ran **66 tests** successfully.
 
 ### Sprint 1 — Operation framework and threat model — Complete
 - Defined target, precondition, privilege, side-effect and verification contracts for every implemented operation.
@@ -34,7 +34,7 @@ Final verification: [GitHub Actions run 51924450507](https://github.com/zharia/d
 ### Sprint 2 — Low-risk convenience operations — Implemented
 - Copy selected device path and available filesystem UUID, PARTUUID and signature UUID to the terminal clipboard.
 - Open the selected mount target with xdg-open after checking that it is an accessible directory.
-- Display the most recent 80 kernel journal lines; fall back to warning/error-level dmesg when the journal is unavailable.
+- Display up to 80 kernel warning/error journal lines; fall back to warning/error-level dmesg when the journal is unavailable.
 - Diagnostic collection is user-triggered, bounded by subprocess timeouts, and never automatically requests elevated privileges.
 
 ### Sprint 3 — Mount/eject and diagnostics — Implemented
