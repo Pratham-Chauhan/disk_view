@@ -254,7 +254,7 @@ class DiskTuiApp(App):
         ("M", "umount_partition", "Unmount"),
         ("u", "toggle_usage", "Usage Toggle"),
         ("r", "refresh", "Refresh"),
-        ("p", "toggle_partition_filter", "all/hide<100MB/1GB>"),
+        ("p", "toggle_partition_filter", "all/<100MiB/<=1GiB"),
         ("q", "quit", "Quit"),
     ]
 
@@ -459,8 +459,8 @@ class DiskTuiApp(App):
     def action_umount_partition(self):
         """Attempts to unmount the currently selected partition."""
         part_box = self.query_one_optional(f"#p_{self.b_idx}_{self.p_idx}", PartBox)
-        if part_box is None:
-            self.notify("No partition is selected.", severity="warning")
+        if part_box is None or not part_box.is_navigable():
+            self.notify("No visible partition is selected.", severity="warning")
             return
 
         success, message = device_manager.umount_partition(part_box.pinfo)
@@ -496,7 +496,10 @@ class DiskTuiApp(App):
         self.b_idx = self.p_idx = 0
         self.refresh(recompose=True)
         def restore_selection():
+            self.refresh_partition_visibility()
             for block in self.query(BlockDeviceBox):
+                block.update_navigation_map()
+                block.watch_n_cols()
                 for part_box in block.query(PartBox):
                     if selected_path and part_box.pinfo.path == selected_path and part_box.is_navigable():
                         self._navigate_to(block.b_idx, int(part_box.id.split("_")[-1]))
