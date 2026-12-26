@@ -29,7 +29,9 @@ Sprint labels indicate order, not fixed calendar duration. Split oversized work 
 | INC-004 | Filesystem usage analysis | **Complete — M3 passed** |
 | INC-005 | Safe, advanced storage operations | **Complete — M4 passed** |
 
-See the [roadmap](ROADMAP.md) and individual increment plans in this directory.
+See the [roadmap](ROADMAP.md), [engineering audit](AUDIT-INC-001-005.md), and individual increment plans in this directory.
+
+**Post-delivery audit:** INC-001 through INC-005 have passed their recorded milestone gates and CI matrices. A cross-increment engineering audit has identified hardening work in mount-target safety, eject preconditions, filesystem traversal, capacity validation, and worker cancellation. Therefore, increment completion is retained as a delivery record; it is not represented as a clean bill of reliability. See the audit for severity, evidence, and closure criteria.
 
 ## Working conventions
 
