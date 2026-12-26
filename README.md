@@ -45,13 +45,13 @@ Better visibility is a modest but meaningful contribution to better computing: i
 - **Filesystem and mount inventory** — reconcile filesystem identity with `blkid` and actual mount instances with `findmnt`.
 - **Storage overview** — see top-level devices, storage-layer count, mount instances, largest top-level node capacity, and known health warnings.
 - **Hierarchical topology explorer** — navigate disks, partitions, mapper layers and other block nodes while retaining parent/child context.
-- **Filesystem capacity indicators** — see filesystem size, used capacity, available-to-user capacity and utilisation where the host exposes those measurements.
+- **Filesystem capacity indicators** — see filesystem size, used capacity, available-to-user capacity and utilisation where the host exposes those measurements; contradictory values are flagged and suppressed rather than clamped into plausible figures.
 - **Keyboard-first navigation** — move through the topology using Vim-style keys or the arrow keys.
 - **Search and sorting** — filter by device name, path, filesystem, UUID, model or mount point; sort by name, capacity, mount point, filesystem type or health status.
 - **Detailed storage inspection** — inspect identity, parent/backing relationships, transport, filesystem type/version, labels, UUIDs, mount targets and capacity semantics.
 - **Optional device health** — request SMART or NVMe telemetry on demand for a selected physical disk; health is distinct from filesystem utilisation.
-- **Guarded mount and unmount** — review the exact device, filesystem and target(s), confirm the operation, and verify the resulting mount table.
-- **Safe removable-device power-off** — request udisksctl power-off only for identified removable/USB disks with no mounted descendants; verify disappearance from refreshed inventory.
+- **Guarded mount and unmount** — revalidate the selected filesystem, require a trustworthy `findmnt` snapshot, reject symlink/non-directory/non-empty/already-mounted targets, confirm the exact operation, and verify the resulting mount table.
+- **Safe removable-device power-off** — refresh and verify disk identity, require complete sysfs relationship discovery and `findmnt`, traverse child/holder/backing edges with cycle protection, reject mounted or unresolved layers, and verify disappearance from refreshed inventory.
 - **Operational convenience** — copy device/filesystem identifiers, open a mounted filesystem in the desktop file manager, and inspect recent kernel warnings/errors without automatically elevating privileges.
 - **Responsive layout** — the topology and detail panes adapt between side-by-side and stacked arrangements as terminal width changes.
 
@@ -61,7 +61,7 @@ The correctness, structured-inventory, storage-console and on-demand filesystem-
 
 - Filesystem-specific maintenance integrations, subject to a separate safety and approval gate. On-demand directory-usage analysis is implemented in INC-004, not planned work.
 
-See the [development roadmap](increments/ROADMAP.md) and [increment plans](increments/README.md) for the delivery sequence, milestones, sprint scopes, and acceptance criteria. INC-001 through INC-005 are complete. The latest baseline CI run passed 66 tests on each of Python 3.10–3.13; the engineering audit records additional hardening findings that remain open. Planned capabilities should not be mistaken for features already implemented.
+See the [development roadmap](increments/ROADMAP.md) and [increment plans](increments/README.md) for the delivery sequence, milestones, sprint scopes, and acceptance criteria. INC-001 through INC-005 are complete. The post-audit CI matrix passes 86 tests on each of Python 3.10–3.13, runs Ruff static checks, and builds and smoke-tests wheel/sdist distributions. See the [engineering audit](increments/AUDIT-INC-001-005.md) for the closure record and remaining environment limitations. Planned capabilities should not be mistaken for features already implemented.
 
 ## Installation
 
@@ -180,7 +180,7 @@ Each increment is divided into sprints with deliverables and testable acceptance
 
 ### Running the tests
 
-The regression suite uses Python's standard library and mocks system-command boundaries; it does not mount or unmount real devices:
+The regression suite uses Python's standard library and mocks system-command boundaries; it does not mount, unmount, or power off real devices. CI additionally runs Ruff and builds/import-tests both wheel and source distributions:
 
 ```bash
 python -m unittest discover -s tests -v
