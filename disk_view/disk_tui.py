@@ -91,8 +91,8 @@ class PartUsageBar(Widget):
         self.update_bar()
 
     def update_bar(self) -> None:
-        occupy = self.query_one_optional("#occupy_space")
-        free = self.query_one_optional("#free_space")
+        occupy = next(iter(self.query("#occupy_space")), None)
+        free = next(iter(self.query("#free_space")), None)
         if occupy is None or free is None:
             return
         occupy.styles.width = f"{max(0.0, min(100.0, 100-self.free_percent))}%"
@@ -289,7 +289,7 @@ class DiskTuiApp(App):
 
     def action_move_lr(self, dir_):
         """Move selection Left/Right within the current block device."""
-        target_block = self.query_one_optional(f"#block_{self.b_idx}", BlockDeviceBox)
+        target_block = next(iter(self.query(f"#block_{self.b_idx}")), None)
         if target_block is None:
             return None
         # look at navigation map and give next non-hidden partition
@@ -358,7 +358,7 @@ class DiskTuiApp(App):
 
     def _navigate_to(self, new_b_idx: int, new_p_idx: int) -> None:
 
-        current = self.query_one_optional(f"#p_{self.b_idx}_{self.p_idx}", PartBox)
+        current = next(iter(self.query(f"#p_{self.b_idx}_{self.p_idx}")), None)
         if current is not None:
             current.remove_class("selected")
 
