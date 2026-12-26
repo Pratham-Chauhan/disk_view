@@ -232,3 +232,15 @@ No `LICENSE` file is currently present in this repository. Until a licence is ad
 **Know what is attached. Know where the space goes. Make informed decisions.**
 
 </div>
+
+
+## Command-line help and manual
+
+Disk View provides standard command-line help and version reporting:
+
+```bash
+disk-view --help
+disk-view --version
+```
+
+You can also launch it as a Python module with `python -m disk_view`. After installation, the section 1 manual page is available as `man disk-view` where the installer places packaged manual pages. See the [command-line reference](docs/CLI.md) for invocation details and the manual-page installation note.
