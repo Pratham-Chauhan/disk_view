@@ -80,7 +80,7 @@ The application currently uses:
 - [diskinfo](https://pypi.org/project/diskinfo/) for disk and partition discovery.
 - [Pydantic](https://docs.pydantic.dev/) for data models.
 
-Basic inspection is intended to run as an ordinary user. Mounting and unmounting generally require appropriate system privileges. The current implementation also attempts to obtain disk model-family information through `smartctl`; this enrichment is being decoupled from mandatory discovery as part of the reliability work.
+Basic inspection is intended to run as an ordinary user. Mounting and unmounting generally require appropriate system privileges. SMART model-family enrichment is not part of mandatory discovery. Base inventory does not invoke `smartctl` or request elevated privileges.
 
 ### Install from source
 
@@ -129,7 +129,7 @@ disk-view
 | `m` | Mount the selected partition |
 | `M` | Unmount the selected partition |
 | `u` | Toggle used-space / free-space display |
-| `p` | Cycle partition visibility filters |
+| `p` | Cycle visibility: all, hide partitions smaller than 100 MiB, hide partitions up to 1 GiB |
 | `r` | Refresh the device inventory |
 | `q` | Quit |
 
