@@ -820,7 +820,7 @@ class DeviceManager:
             return False, "This partition does not have a supported mountable filesystem."
         if not self.refresh():
             return False, f"Cannot verify current storage state; mount was not attempted: {self.last_error}"
-        if not self.capabilities.get("findmnt", False):
+        if not self.capabilities.get("findmnt", True):
             return False, "Cannot verify current mount state because findmnt inventory is unavailable."
         current = next((
             candidate for candidate in self._fetch_partitions(part.disk_parent)
