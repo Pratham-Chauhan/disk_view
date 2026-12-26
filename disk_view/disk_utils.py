@@ -321,8 +321,14 @@ class DeviceManager:
             for source in mount.sources or ([mount.source] if mount.source else []):
                 by_source.setdefault(source.split("[", 1)[0], []).append(mount.target)
         filesystems = {}
+        non_filesystem_signatures = {
+            "crypto_luks", "lvm2_member", "linux_raid_member",
+            "isw_raid_member", "ddf_raid_member", "swap",
+        }
         for node in nodes.values():
             fstype = node.filesystem_type
+            if fstype in non_filesystem_signatures:
+                continue
             if fstype in ("", "unknown") and not node.filesystem_uuid:
                 continue
             identity = node.filesystem_uuid or node.path or node.id
