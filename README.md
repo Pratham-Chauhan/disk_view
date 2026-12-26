@@ -61,7 +61,7 @@ The correctness, structured-inventory, storage-console and on-demand filesystem-
 
 - Filesystem-specific maintenance integrations, subject to a separate safety and approval gate. On-demand directory-usage analysis is implemented in INC-004, not planned work.
 
-See the [development roadmap](increments/ROADMAP.md) and [increment plans](increments/README.md) for the delivery sequence, milestones, sprint scopes, and acceptance criteria. INC-001 through INC-005 are complete. The post-audit CI matrix passes 86 tests on each of Python 3.10–3.13, runs Ruff static checks, and builds and smoke-tests wheel/sdist distributions. See the [engineering audit](increments/AUDIT-INC-001-005.md) for the closure record and remaining environment limitations. Planned capabilities should not be mistaken for features already implemented.
+See the [development roadmap](increments/ROADMAP.md) and [increment plans](increments/README.md) for the delivery sequence, milestones, sprint scopes, and acceptance criteria. INC-001 through INC-005 are complete. The post-audit CI matrix passes 93 tests on each of Python 3.10–3.13, runs Ruff static checks, and builds and smoke-tests wheel/sdist distributions. See the [engineering audit](increments/AUDIT-INC-001-005.md) for the closure record and remaining environment limitations. Planned capabilities should not be mistaken for features already implemented.
 
 ## Installation
 
