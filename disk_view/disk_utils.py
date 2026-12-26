@@ -417,8 +417,13 @@ class DeviceManager:
             return result
 
         for root in roots:
+            media_type = (
+                "NVME" if root.transport.lower() == "nvme" else
+                "SSD" if root.rotational is False else
+                "HDD" if root.rotational is True else root.node_type.upper()
+            )
             devices.append(BlockDevice(
-                name=root.name, path=root.path, type=root.node_type.upper(),
+                name=root.name, path=root.path, type=media_type, node_type=root.node_type,
                 model=root.model or "Unknown", size=root.size,
                 size_str=self._human_bytes(root.size), identity=root.id,
                 transport=root.transport, vendor=root.vendor, serial=root.serial,
