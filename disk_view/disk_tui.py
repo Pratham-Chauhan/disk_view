@@ -209,6 +209,8 @@ class BlockDeviceBox(Widget):
             return None
         try:
             current = self.get_nav_index(curr_p)
+            if current < 0:
+                return self.nav_map[0] if inc >= 0 else self.nav_map[-1]
             next_ = self.nav_map[(current + inc) % len(self.nav_map)]
             return next_
 
