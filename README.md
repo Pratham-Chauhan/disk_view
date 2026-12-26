@@ -1,64 +1,213 @@
+<div align="center">
+
 # Disk View
 
-An interactive disk and partition explorer for Linux, built with [Textual](https://github.com/Textualize/textual).
+### Understand your storage. Navigate it with precision.
 
-<!-- ![TUI Screenshot](app_screenshot.png) -->
-<img src="app_screenshot.png" width="900">
+**A lightweight, keyboard-driven Linux disk and partition explorer — right in your terminal.**
 
-## Development plan
+[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![Textual](https://img.shields.io/badge/Terminal_UI-Textual-5B8DEF)](https://textual.textualize.io/)
+[![Platform](https://img.shields.io/badge/Platform-Linux- FCC624?logo=linux&logoColor=black)](https://www.kernel.org/)
 
-The project roadmap, increments, milestones, and sprint plans are maintained in the [increments directory](increments/README.md).
+</div>
+
+---
+
+Disk View brings essential disk and partition information into a compact, interactive terminal interface. Instead of piecing together the output of several command-line utilities, you can inspect detected storage devices, navigate their partitions, understand mounted filesystem usage, and perform basic mount operations from one place.
+
+It is designed for people who work close to their systems: Linux desktop users, developers, administrators, and anyone who would rather see the shape of their storage than guess at it. Its keyboard-first interface is equally at home on a local machine or an SSH session.
+
+The ambition is straightforward: make storage easier to understand, easier to inspect, and harder to manage by accident.
+
+<p align="center">
+  <img src="app_screenshot.png" alt="Disk View terminal interface showing detected storage devices, partition usage bars and keyboard-driven navigation" width="900">
+</p>
+
+## Why Disk View?
+
+Storage is foundational infrastructure, yet understanding its state often requires moving between tools, remembering device names, and mentally assembling a picture from disconnected outputs. That friction wastes time and makes it easier to overlook a full filesystem, an unexpected mount, or a device whose identity is unclear.
+
+Disk View aims to make that picture immediate.
+
+- **Less guesswork:** see disks and their partitions together, with visual usage indicators.
+- **Faster diagnosis:** inspect filesystem details and mount points without repeatedly switching tools.
+- **A more approachable terminal:** make useful storage information accessible through a navigable interface rather than requiring users to memorise command syntax.
+- **A lighter operational footprint:** keep the experience terminal-native, suitable for remote administration and systems where a full graphical disk utility is unnecessary.
+
+Better visibility is a modest but meaningful contribution to better computing: it helps people use existing storage more deliberately, diagnose problems sooner, and make informed decisions before taking action. Disk View is being developed with that practical purpose in mind.
 
 ## Features
 
-- Mount / unmount partitions
-- Visual disk usage bar for each partition
-- Vim-style navigation (jkhl)
-- Detailed info panel for every partition
-- Toggle between used and free space views
-- Hide small/system partitions (all / hide < 100 MB / hide < 1 GB)
+### Available today
+
+- **Disk and partition overview** — display detected block devices and their partitions.
+- **Visual capacity indicators** — show partition usage with compact bars.
+- **Keyboard-first navigation** — move through devices and partitions using Vim-style keys or the arrow keys.
+- **Partition details** — inspect device path, filesystem type, label, UUID, capacity, and mount point.
+- **Mount and unmount** — invoke basic mount and unmount operations for selected partitions.
+- **Usage display toggle** — switch the partition summary between used-space and free-space views.
+- **Partition filtering** — cycle through visibility modes to reduce clutter from smaller partitions.
+- **Responsive layout** — adjust the partition grid to the available terminal width.
+
+### On the roadmap
+
+The next stage is to make the information more trustworthy and the storage model more complete before adding further capabilities.
+
+Planned work includes:
+
+- Correct filesystem capacity accounting and robust handling of unusual or empty device inventories.
+- More reliable mount-state discovery and refresh behaviour.
+- Structured storage topology, including layered devices and less common filesystem types.
+- Optional SMART and NVMe health information.
+- A clearer storage overview and detail explorer.
+- On-demand directory usage analysis to find where filesystem space is being consumed.
+- Carefully guarded storage operations with explicit confirmation and verified outcomes.
+
+See the [development roadmap](increments/ROADMAP.md) and [increment plans](increments/README.md) for the delivery sequence, milestones, sprint scopes, and acceptance criteria. The immediate priority is correctness and reliability; planned capabilities should not be mistaken for features already implemented.
 
 ## Installation
 
-Requires **Python 3.10+**.
+### Requirements
+
+- Linux
+- Python 3.10 or later
+- The Python dependencies declared in `pyproject.toml`
+
+The application currently uses:
+
+- [Textual](https://textual.textualize.io/) for the terminal user interface.
+- [diskinfo](https://pypi.org/project/diskinfo/) for disk and partition discovery.
+- [Pydantic](https://docs.pydantic.dev/) for data models.
+
+Basic inspection is intended to run as an ordinary user. Mounting and unmounting generally require appropriate system privileges. The current implementation also attempts to obtain disk model-family information through `smartctl`; this enrichment is being decoupled from mandatory discovery as part of the reliability work.
+
+### Install from source
+
+Clone this repository and install it into a virtual environment:
 
 ```bash
-git clone https://github.com/Pratham-Chauhan/disk_view
+git clone https://github.com/zharia/disk_view.git
 cd disk_view
-pip install .
+
+python -m venv .venv
+source .venv/bin/activate
+
+python -m pip install --upgrade pip
+python -m pip install .
 ```
 
-Run it:
+Start Disk View:
 
 ```bash
 disk-view
 ```
 
-For development:
+For development, install the project in editable mode:
 
 ```bash
-pip install -e .
-textual run disk_tui.py
+python -m pip install -e .
 ```
-
-## Requirements
-
-The app needs a couple of system tools for full functionality:
-
-- `smartmontools` (optional) - reads disk model family (e.g., `sudo apt install smartmontools`)
-- `sudo` access for mount/unmount operations
 
 ## Usage
 
+Launch the application with:
+
+```bash
+disk-view
+```
+
+### Keyboard controls
+
 | Key | Action |
-|-----|--------|
-| `h` `j` `k` `l` | Navigate partitions |
-| `i` | Show partition details |
-| `m` / `M` | Mount / unmount selected partition |
-| `u` | Toggle used / free space view |
-| `p` | Cycle partition filter (all → <100 MB → <1 GB) |
-| `r` | Refresh disks |
+|:---:|---|
+| `j` / `↓` | Move to the next block device |
+| `k` / `↑` | Move to the previous block device |
+| `h` / `←` | Move to the previous partition |
+| `l` / `→` | Move to the next partition |
+| `i` | Show details for the selected partition |
+| `m` | Mount the selected partition |
+| `M` | Unmount the selected partition |
+| `u` | Toggle used-space / free-space display |
+| `p` | Cycle partition visibility filters |
+| `r` | Refresh the device inventory |
 | `q` | Quit |
 
+The exact set of visible partitions depends on the devices and filesystems detected by the host system.
 
-Contributions, suggestions, and feedback are always welcome!
+## Safety and operational notes
+
+Disk View is a storage inspection tool with basic mount-management functionality. Mounting and unmounting change system state and may require elevated privileges.
+
+- Review the selected device and partition before invoking a mount operation.
+- Do not run the entire application as root merely to inspect storage.
+- Avoid experimenting with mount or unmount operations on filesystems that are in active use.
+- Disk View is not currently a partition editor, formatter, filesystem repair utility, backup tool, or substitute for specialist storage administration software.
+- Always maintain independent backups of data that matters.
+
+The project roadmap prioritises accurate state reporting and safe operation. Until those improvements are implemented and verified, use established system tools for critical storage-management tasks.
+
+## Development
+
+Disk View is being developed incrementally, with correctness as the first gate.
+
+| Increment | Focus |
+|---|---|
+| **INC-001** | Correctness and reliability of existing behaviour |
+| **INC-002** | Storage topology and device/filesystem intelligence |
+| **INC-003** | TUI interaction and storage overview |
+| **INC-004** | Filesystem usage analysis |
+| **INC-005** | Advanced and safe storage operations |
+
+Each increment is divided into sprints with deliverables and testable acceptance criteria.
+
+- [Development plan and status](increments/README.md)
+- [Full roadmap and milestones](increments/ROADMAP.md)
+- [Current priority: INC-001 — Correctness and reliability](increments/INC-001-correctness.md)
+
+### Development principles
+
+- Correctness before feature expansion.
+- Read-only inspection by default.
+- Clear distinction between observed system state and requested actions.
+- Graceful handling of missing tools, permissions, and changing devices.
+- Tests that do not require real disks, root privileges, or destructive host operations.
+- A lightweight, keyboard-first terminal experience.
+
+## Contributing
+
+Ideas, bug reports, and improvements are welcome.
+
+Before undertaking substantial work:
+
+1. Read the [roadmap](increments/ROADMAP.md) to understand the intended direction.
+2. Check the relevant increment for scope and acceptance criteria.
+3. Keep changes focused and include tests for corrected behaviour.
+4. Update documentation when user-visible behaviour or requirements change.
+
+When reporting a bug, include where possible:
+
+- Linux distribution and kernel version.
+- Python version.
+- Disk View version.
+- The command used to launch the application.
+- Relevant terminal output or a screenshot.
+- A description of what you expected and what happened instead.
+
+Please do not include sensitive device identifiers, serial numbers, or filesystem details in public reports unless you are comfortable sharing them.
+
+## Project lineage
+
+Disk View is maintained in this repository as a fork of [Pratham-Chauhan/disk_view](https://github.com/Pratham-Chauhan/disk_view). The upstream project established the original Textual-based disk and partition interface; this repository continues that work with a documented programme of reliability, storage-model, and usability improvements.
+
+## Licence
+
+No `LICENSE` file is currently present in this repository. Until a licence is added, do not assume that the project is available for redistribution, modification, or other reuse beyond the permissions granted by GitHub's hosting terms.
+
+---
+
+<div align="center">
+
+**Know what is attached. Know where the space goes. Make informed decisions.**
+
+</div>
