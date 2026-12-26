@@ -69,7 +69,7 @@ See the [development roadmap](increments/ROADMAP.md) and [increment plans](incre
 
 - Linux
 - Python 3.10 or later
-- `lsblk` from util-linux (required); `findmnt` and `blkid` are recommended optional discovery enrichments
+- `lsblk` from util-linux (required); `findmnt` is required for mount-state verification and guarded mount/unmount/eject; `blkid` is an optional identity enrichment
 - The Python dependencies declared in `pyproject.toml`
 
 The application currently uses:
@@ -79,7 +79,7 @@ The application currently uses:
 - [Textual](https://textual.textualize.io/) for the terminal user interface.
 - [Pydantic](https://docs.pydantic.dev/) for data models.
 
-Basic inspection is intended to run as an ordinary user. Mounting and unmounting generally require appropriate system privileges. Disk View asks for confirmation before these operations and verifies the observed mount table afterwards. Health telemetry is explicitly requested from the interface and is not part of mandatory discovery. Base inventory does not invoke `smartctl` or request elevated privileges.
+Basic inspection is intended to run as an ordinary user. Mounting and unmounting generally require appropriate system privileges; removable-device power-off uses `udisksctl` and the host's polkit policy. Disk View asks for confirmation before consequential operations, requires fresh inventory before mutation, and verifies the observed state afterwards. Health telemetry is explicitly requested from the interface and is not part of mandatory discovery. Base inventory does not invoke `smartctl` or request elevated privileges.
 
 ### Install from source
 
