@@ -34,7 +34,6 @@ Disk View aims to make that picture immediate.
 - **Faster diagnosis:** inspect filesystem details and mount points without repeatedly switching tools.
 - **A more approachable terminal:** make useful storage information accessible through a navigable interface rather than requiring users to memorise command syntax.
 - **A lighter operational footprint:** keep the experience terminal-native, suitable for remote administration and systems where a full graphical disk utility is unnecessary.
-- **Optional hardware diagnostics:** request SMART or NVMe health data separately, without making health utilities or elevated privileges prerequisites for inventory.
 
 Better visibility is a modest but meaningful contribution to better computing: it helps people use existing storage more deliberately, diagnose problems sooner, and make informed decisions before taking action. Disk View is being developed with that practical purpose in mind.
 
@@ -72,7 +71,7 @@ See the [development roadmap](increments/ROADMAP.md) and [increment plans](incre
 
 - Linux
 - Python 3.10 or later
-- `findmnt` from util-linux for mount-target discovery
+- `lsblk`, `findmnt`, and `blkid` from util-linux for storage discovery
 - The Python dependencies declared in `pyproject.toml`
 
 The application currently uses:
