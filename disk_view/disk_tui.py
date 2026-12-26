@@ -532,8 +532,7 @@ class DiskTuiApp(App):
             if node:
                 self._show_health(health, node)
         self._update_overview()
-        if self.sort_mode == "health":
-            self._rebuild_topology(identity)
+        self._rebuild_topology(identity)
 
     def action_refresh(self):
         selected = self.selected_node_id
