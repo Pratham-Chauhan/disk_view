@@ -40,6 +40,21 @@ def _capacity_label(node):
     return format_bytes(node.size)
 
 
+def validated_usage_percent(node):
+    """Return filesystem utilisation only when its capacity inputs are coherent."""
+    percent = node.filesystem_use_percent
+    total = node.filesystem_size
+    used = node.filesystem_used
+    available = node.filesystem_available
+    if percent is None or not 0 <= percent <= 100:
+        return None
+    if total is None or total <= 0 or used is None or not 0 <= used <= total:
+        return None
+    if available is not None and not 0 <= available <= total - used:
+        return None
+    return percent
+
+
 class DiskTuiApp(App):
     """A storage overview and topology explorer."""
 
@@ -293,14 +308,8 @@ class DiskTuiApp(App):
                     detail.append(format_bytes(capacity))
                     detail.append(f"  {node.filesystem_type.upper()}", style="dim")
                     detail.append("\n")
-                    percent = node.filesystem_use_percent
-                    available = node.filesystem_available
-                    valid = (percent is not None and 0 <= percent <= 100
-                             and node.filesystem_size is not None and node.filesystem_size > 0
-                             and node.filesystem_used is not None
-                             and 0 <= node.filesystem_used <= node.filesystem_size
-                             and (available is None or 0 <= available <= node.filesystem_size - node.filesystem_used))
-                    if valid:
+                    percent = validated_usage_percent(node)
+                    if percent is not None:
                         filled = round(percent / 100 * 24)
                         detail.append("  ")
                         detail.append("█" * filled, style="bright_blue")
