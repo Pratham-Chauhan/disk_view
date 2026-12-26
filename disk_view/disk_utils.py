@@ -883,9 +883,21 @@ class DeviceManager:
         return True, ""
 
     def umount_partition(self, part) -> Tuple[bool, str]:
-        targets = list(part.mount_points) or ([part.mount_point] if part.mount_point else [])
+        if not self.refresh():
+            return False, f"Cannot verify current storage state; unmount was not attempted: {self.last_error}"
+        if not self.capabilities.get("findmnt", True):
+            return False, "Cannot verify current mount state because findmnt inventory is unavailable."
+        current = next((
+            candidate for candidate in self._fetch_partitions(part.disk_parent)
+            if candidate.path == part.path
+            and (not part.node_id or candidate.node_id == part.node_id)
+        ), None)
+        if current is None:
+            return False, "The selected filesystem is no longer present; refresh and select it again."
+        targets = list(current.mount_points)
+        part.set_mount_points(targets)
         if not targets:
-            return False, "Partition is not mounted."
+            return False, "Partition is no longer mounted."
         errors = []
         targets.sort(key=lambda target: target.count(os.sep), reverse=True)
         for target in targets:
