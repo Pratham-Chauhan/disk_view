@@ -1,6 +1,6 @@
 # INC-002 — Storage topology and intelligence
 
-**Status:** Planned  
+**Status:** Active  
 **Depends on:** INC-001 / M0  
 **Target milestone:** M1 — Trustworthy storage inventory
 
