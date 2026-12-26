@@ -97,8 +97,7 @@ class DiskTuiApp(App):
         self._rebuild_topology()
         self.query_one("#topology", Tree).focus()
 
-    @staticmethod
-    def _matches(node, query):
+    def _matches(self, node, query):
         if not query:
             return True
         health_cache = self._health_snapshot
