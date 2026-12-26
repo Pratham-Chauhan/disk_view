@@ -50,7 +50,7 @@ Better visibility is a modest but meaningful contribution to better computing: i
 - **Search and sorting** — filter by device name, path, filesystem, UUID, model or mount point; sort by name, capacity, mount point, filesystem type or health status.
 - **Detailed storage inspection** — inspect identity, parent/backing relationships, transport, filesystem type/version, labels, UUIDs, mount targets and capacity semantics.
 - **Optional device health** — request SMART or NVMe telemetry on demand for a selected physical disk; health is distinct from filesystem utilisation.
-- **Guarded mount and unmount** — revalidate the selected filesystem, require a trustworthy `findmnt` snapshot, reject symlink/non-directory/non-empty/already-mounted targets, confirm the exact operation, and verify the resulting mount table.
+- **Guarded mount and unmount** — revalidate the selected filesystem and exact confirmed target set, require a trustworthy `findmnt` snapshot, reject symlink/non-directory/non-empty/already-mounted targets, and verify the resulting mount table.
 - **Safe removable-device power-off** — refresh and verify disk identity, require complete sysfs relationship discovery and `findmnt`, traverse child/holder/backing edges with cycle protection, reject mounted or unresolved layers, and verify disappearance from refreshed inventory.
 - **Operational convenience** — copy device/filesystem identifiers, open a mounted filesystem in the desktop file manager, and inspect recent kernel warnings/errors without automatically elevating privileges.
 - **Responsive layout** — the topology and detail panes adapt between side-by-side and stacked arrangements as terminal width changes.
