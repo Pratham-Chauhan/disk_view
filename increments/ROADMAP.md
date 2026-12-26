@@ -43,4 +43,4 @@ INC-005 is complete and M4 has passed. Disk View provides confirmed mount/unmoun
 
 ## Scope discipline
 
-The next target is INC-004 — Filesystem usage analysis. Preserve the correctness, inventory and interaction guarantees established in M0–M2; defer advanced management to INC-005.
+The five planned increments have been delivered. The immediate next work is the post-delivery hardening audit in [AUDIT-INC-001-005.md](AUDIT-INC-001-005.md). Close its high-priority safety findings and strengthen the regression suite before defining further storage-management capabilities. Filesystem maintenance remains separately gated.
