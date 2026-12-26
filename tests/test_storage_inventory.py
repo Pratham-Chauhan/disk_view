@@ -332,6 +332,13 @@ class StructuredInventoryTests(unittest.TestCase):
         self.assertEqual(manager.storage_nodes["dev:8:1"].signature_uuid, "luks-container")
         self.assertEqual(manager.filesystems, [])
 
+    def test_sysfs_read_failure_marks_relationship_graph_incomplete(self):
+        manager = DeviceManager(runner=lambda *a, **k: None)
+        node = StorageNode(id="253:0", name="dm-0", kernel_name="dm-0")
+        with patch("disk_view.disk_utils.os.listdir", side_effect=PermissionError("denied")):
+            manager._read_sysfs_edges(node)
+        self.assertFalse(node.topology_complete)
+
     def test_sysfs_relationships_are_retained_and_resolved(self):
         manager = DeviceManager(runner=lambda *a, **k: None)
         node = StorageNode(id="253:0", name="dm-0", kernel_name="dm-0")
