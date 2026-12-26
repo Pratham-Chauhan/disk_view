@@ -260,21 +260,25 @@ class DiskTuiApp(App):
         else:
             self.selected_node_id = None
             self._show_empty_details()
-
+        self._render_visual_overview()
 
     def _render_visual_overview(self):
         """Render each physical disk as a panel of validated partition usage cards."""
         nodes = device_manager.storage_nodes
         panels = []
         visual_ids = []
-        roots = [nodes[key] for key in device_manager.roots if key in nodes]
-        for disk in sorted(roots, key=lambda item: item.name.casefold()):
+        visible = self._visible_node_ids(self.search_query.casefold().strip())
+        roots = [nodes[key] for key in device_manager.roots if key in nodes and key in visible]
+        for disk in sorted(roots, key=lambda item: self._sort_key(item.id)):
             cards = []
-            pending = list(self._children.get(disk.id, []))
+            if disk.is_partition:
+                pending = [disk.id]
+            else:
+                pending = list(self._children.get(disk.id, []))
             seen = {disk.id}
             while pending:
                 identity = pending.pop(0)
-                if identity in seen or identity not in nodes:
+                if identity in seen or identity not in nodes or identity not in visible:
                     continue
                 seen.add(identity)
                 node = nodes[identity]
@@ -330,8 +334,6 @@ class DiskTuiApp(App):
         tree.styles.display = "none" if self.view_mode == "visual" else "block"
         if self.view_mode == "topology":
             tree.focus()
-        else:
-            visual.focus()
 
     def action_toggle_view(self):
         self.view_mode = "topology" if self.view_mode == "visual" else "visual"
