@@ -31,7 +31,7 @@ Sprint labels indicate order, not fixed calendar duration. Split oversized work 
 
 See the [roadmap](ROADMAP.md), [engineering audit](AUDIT-INC-001-005.md), and individual increment plans in this directory.
 
-**Post-delivery audit:** The cross-increment findings AUD-001 through AUD-007 have been resolved and regression-tested. The follow-up CI matrix passes 86 tests on Python 3.10–3.13, runs Ruff static checks, and builds/import-tests wheel and source distributions. Mount, unmount and power-off remain mocked in automated tests by design; no physical storage mutation is claimed. See the audit closure record for exact evidence and residual limitations.
+**Post-delivery audit:** The cross-increment findings AUD-001 through AUD-007 have been resolved and regression-tested. The follow-up CI matrix passes 93 tests on Python 3.10–3.13, runs Ruff static checks, and builds/import-tests wheel and source distributions. Mount, unmount and power-off remain mocked in automated tests by design; no physical storage mutation is claimed. See the audit closure record for exact evidence and residual limitations.
 
 ## Working conventions
 
