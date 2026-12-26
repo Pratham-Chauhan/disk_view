@@ -557,7 +557,7 @@ class DeviceManager:
             if updated.path == part.path or (part.node_id and updated.node_id == part.node_id):
                 for field in (
                     "type", "label", "uuid", "mount_point", "mount_points",
-                    "filesystem_size", "free_size", "available_size", "free_size_str",
+                    "filesystem_size", "free_size", "available_size", "free_size_str", "capacity_issue",
                     "filesystem_version", "partition_uuid", "partition_type", "signature_uuid",
                 ):
                     setattr(part, field, getattr(updated, field))
@@ -752,7 +752,7 @@ class DeviceManager:
             # upper layers (for example device-mapper) that depend on this node.
             if not current.topology_complete:
                 return False, f"Cannot verify the complete storage graph at {current.path or current.name}; power-off was not attempted."
-            edges = current.children + current.holders
+            edges = current.children + current.holders + current.backing_devices
             unresolved = [edge for edge in edges if edge not in self._storage_nodes]
             if unresolved:
                 return False, (
