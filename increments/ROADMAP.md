@@ -17,7 +17,7 @@ Evolve Disk View from a compact disk-and-partition TUI into a dependable **stora
 ## Milestones
 
 ### M0 — Baseline correctness
-INC-001 implementation is complete; host integration verification remains outstanding. The app must not crash on an empty device list, misstate capacity, lose selection unpredictably, or claim an operation succeeded when observed system state disagrees.
+INC-001 is complete and M0 has passed. The Linux CI matrix (Python 3.10–3.13) verifies dependency installation, application compilation, the regression suite, read-only host inventory discovery, and empty-inventory TUI behaviour. The app must not crash on an empty device list, misstate capacity, lose selection unpredictably, or claim an operation succeeded when observed system state disagrees.
 
 ### M1 — Trustworthy storage inventory
 Delivered by INC-002. Inventory derives from structured system interfaces, represents layered devices, and degrades gracefully when optional utilities or permissions are absent.
