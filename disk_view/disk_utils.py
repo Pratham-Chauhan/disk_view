@@ -800,12 +800,12 @@ class DeviceManager:
     def mount_partition(self, part) -> Tuple[bool, str]:
         if not part.path or not part.path.startswith("/dev/"):
             return False, "Selected item has no valid block-device path."
+        if part.type.lower() in {"", "unknown", "swap", "crypto_luks", "lvm2_member", "linux_raid_member"}:
+            return False, "This partition does not have a supported mountable filesystem."
         if not self.refresh():
             return False, f"Cannot verify current storage state; mount was not attempted: {self.last_error}"
         current = next((
-            candidate
-            for candidates in self._partitions.values()
-            for candidate in candidates
+            candidate for candidate in self._fetch_partitions(part.disk_parent)
             if candidate.path == part.path
             and (not part.node_id or candidate.node_id == part.node_id)
         ), None)
