@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from disk_view.disk_utils import DeviceManager
-from disk_view.models import PartitionInfo, StorageNode
+from disk_view.models import DeviceHealth, PartitionInfo, StorageNode
 from textual.widgets import Input, Select, Tree
 from disk_view import disk_tui
 
@@ -326,9 +326,9 @@ class StorageConsoleTests(unittest.IsolatedAsyncioTestCase):
         manager = disk_tui.device_manager
         originals = (manager._storage_nodes, manager._roots, manager._mounts, manager._health_cache)
         first = StorageNode(id="dev:8:0", name="sda", path="/dev/sda",
-                            node_type="disk", size=1000)
+                            node_type="disk", size=1000, filesystem_type="ext4")
         second = StorageNode(id="dev:8:16", name="sdb", path="/dev/sdb",
-                             node_type="disk", size=2000)
+                             node_type="disk", size=2000, filesystem_type="xfs")
         manager._storage_nodes = {first.id: first, second.id: second}
         manager._roots = [first.id, second.id]
         manager._mounts = []
@@ -340,6 +340,18 @@ class StorageConsoleTests(unittest.IsolatedAsyncioTestCase):
                 sort.value = "capacity"
                 await pilot.pause()
                 tree = app.query_one("#topology", Tree)
+                self.assertEqual(tree.root.children[0].data, second.id)
+                sort.value = "filesystem"
+                await pilot.pause()
+                self.assertEqual(tree.root.children[0].data, first.id)
+                manager._health_cache = {
+                    first.id: DeviceHealth(device_id=first.id, path=first.path,
+                                           device_class="disk", source="smartctl", status="healthy"),
+                    second.id: DeviceHealth(device_id=second.id, path=second.path,
+                                            device_class="disk", source="smartctl", status="warning"),
+                }
+                sort.value = "health"
+                await pilot.pause()
                 self.assertEqual(tree.root.children[0].data, second.id)
                 search = app.query_one("#search", Input)
                 search.value = "sda"
