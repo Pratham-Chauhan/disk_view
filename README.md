@@ -5,6 +5,10 @@ An interactive disk and partition explorer for Linux, built with [Textual](https
 <!-- ![TUI Screenshot](app_screenshot.png) -->
 <img src="app_screenshot.png" width="900">
 
+## Development plan
+
+The project roadmap, increments, milestones, and sprint plans are maintained in the [increments directory](increments/README.md).
+
 ## Features
 
 - Mount / unmount partitions
