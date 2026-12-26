@@ -332,7 +332,7 @@ class StructuredInventoryTests(unittest.TestCase):
         self.assertEqual(manager.storage_nodes["dev:8:1"].signature_uuid, "luks-container")
         self.assertEqual(manager.filesystems, [])
 
-    def test_sysfs_relationships_are_retained(self):
+    def test_sysfs_relationships_are_retained_and_resolved(self):
         manager = DeviceManager(runner=lambda *a, **k: None)
         node = StorageNode(id="253:0", name="dm-0", kernel_name="dm-0")
         def listdir(path):
@@ -343,6 +343,15 @@ class StructuredInventoryTests(unittest.TestCase):
             manager._read_sysfs_edges(node)
         self.assertEqual(node.backing_devices, ["sda2"])
         self.assertEqual(node.holders, ["dm-1"])
+
+        def fake_edges(candidate):
+            if candidate.name == "dm-0":
+                candidate.backing_devices = ["sda2"]
+                candidate.holders = ["dm-1"]
+        manager._read_sysfs_edges = fake_edges
+        nodes = manager._parse_nodes(fixture_lsblk(), {})
+        mapper = next(n for n in nodes.values() if n.name == "dm-0")
+        self.assertEqual(mapper.backing_devices, ["dev:8:2"])
 
 
 
