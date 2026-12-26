@@ -151,8 +151,22 @@ class DeviceManagerTests(unittest.TestCase):
         ]
         ok, message = manager.umount_partition(part)
         self.assertFalse(ok)
-        self.assertIn("no longer mounted", message)
-        self.assertFalse(part.is_mounted)
+        self.assertIn("changed since confirmation", message)
+        self.assertTrue(part.is_mounted)
+
+    def test_unmount_aborts_if_targets_change_after_confirmation(self):
+        manager = DeviceManager(runner=lambda *a, **k: self.fail("must not execute"))
+        manager.refresh = lambda: True
+        part = PartitionInfo(name="sda1", path="/dev/sda1", type="ext4",
+                             disk_parent="sda", mount_points=["/mnt/confirmed"])
+        manager._fetch_partitions = lambda _disk: [
+            PartitionInfo(name="sda1", path="/dev/sda1", type="ext4",
+                          disk_parent="sda", mount_points=["/mnt/replaced"])
+        ]
+        ok, message = manager.umount_partition(part)
+        self.assertFalse(ok)
+        self.assertIn("changed since confirmation", message)
+        self.assertEqual(part.mount_points, ["/mnt/confirmed"])
 
     def test_unmount_failure_does_not_clear_observed_mount(self):
         def runner(args, **kwargs):
