@@ -79,14 +79,18 @@ class DeviceManagerTests(unittest.TestCase):
             return subprocess.CompletedProcess(args, 0, "", "")
         manager = DeviceManager(disk_info=object(), runner=runner)
         part = PartitionInfo(name="sda1", path="/dev/sda1", type="ext4",
-                             disk_parent="sda", mount_points=["/mnt/a", "/mnt/b"])
+                             disk_parent="sda", mount_points=["/mnt/a", "/mnt/a/nested", "/mnt/b"])
         manager._fetch_partitions = lambda _disk: [
             PartitionInfo(name="sda1", path="/dev/sda1", type="ext4", disk_parent="sda")
         ]
         ok, message = manager.umount_partition(part)
         self.assertTrue(ok)
         self.assertEqual(message, "")
-        self.assertEqual(calls, [["sudo", "umount", "/mnt/a"], ["sudo", "umount", "/mnt/b"]])
+        self.assertEqual(calls, [
+            ["sudo", "umount", "/mnt/a/nested"],
+            ["sudo", "umount", "/mnt/a"],
+            ["sudo", "umount", "/mnt/b"],
+        ])
         self.assertFalse(part.is_mounted)
 
     def test_unmount_failure_does_not_clear_observed_mount(self):
