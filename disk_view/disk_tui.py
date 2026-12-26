@@ -547,6 +547,7 @@ class DiskTuiApp(App):
 
     def _complete_inventory_refresh(self, success, selected_id):
         if not success:
+            self._update_overview()
             self.notify(
                 f"Inventory refresh failed; retaining the last known snapshot: {device_manager.last_error}",
                 title="Refresh failed", severity="error",
