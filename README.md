@@ -34,6 +34,7 @@ Disk View aims to make that picture immediate.
 - **Faster diagnosis:** inspect filesystem details and mount points without repeatedly switching tools.
 - **A more approachable terminal:** make useful storage information accessible through a navigable interface rather than requiring users to memorise command syntax.
 - **A lighter operational footprint:** keep the experience terminal-native, suitable for remote administration and systems where a full graphical disk utility is unnecessary.
+- **Optional hardware diagnostics:** request SMART or NVMe health data separately, without making health utilities or elevated privileges prerequisites for inventory.
 
 Better visibility is a modest but meaningful contribution to better computing: it helps people use existing storage more deliberately, diagnose problems sooner, and make informed decisions before taking action. Disk View is being developed with that practical purpose in mind.
 
@@ -41,10 +42,12 @@ Better visibility is a modest but meaningful contribution to better computing: i
 
 ### Available today
 
+- **Structured storage inventory** — discover block-device topology with `lsblk`, retain layered nodes and unfamiliar device/filesystem types, and expose parent/backing relationships.
+- **Filesystem and mount inventory** — reconcile filesystem identity with `blkid` and actual mount instances with `findmnt`.
 - **Disk and partition overview** — display detected block devices and their partitions.
 - **Visual capacity indicators** — show partition usage with compact bars.
 - **Keyboard-first navigation** — move through devices and partitions using Vim-style keys or the arrow keys.
-- **Partition details** — inspect device path, filesystem type, label, UUID, capacity, and mount point.
+- **Partition and layer details** — inspect device identity, parent/backing relationships, transport, filesystem type/version, labels, UUIDs, capacity, and mount points.
 - **Mount and unmount** — invoke basic mount and unmount operations for selected partitions.
 - **Usage display toggle** — switch the partition summary between used-space and free-space views.
 - **Partition filtering** — cycle through visibility modes to reduce clutter from smaller partitions.
@@ -78,6 +81,7 @@ See the [development roadmap](increments/ROADMAP.md) and [increment plans](incre
 The application currently uses:
 
 - Linux `lsblk`, `findmnt`, and `blkid` from util-linux for read-only storage discovery.
+- Optional `smartctl` and `nvme` command-line utilities for on-demand device health data.
 - [Textual](https://textual.textualize.io/) for the terminal user interface.
 - [Pydantic](https://docs.pydantic.dev/) for data models.
 
