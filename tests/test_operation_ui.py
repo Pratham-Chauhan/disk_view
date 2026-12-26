@@ -2,7 +2,6 @@
 import unittest
 from unittest.mock import patch
 
-from textual.screen import Screen
 from disk_view import disk_tui
 from disk_view.models import PartitionInfo, StorageNode
 from disk_view.operation_screens import ConfirmOperationScreen
