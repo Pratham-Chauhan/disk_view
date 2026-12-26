@@ -42,8 +42,6 @@ class DiskTuiApp(App):
         ("k", "move_up", "Previous node"),
         ("h", "collapse_or_parent", "Parent"),
         ("l", "expand_or_child", "Expand"),
-        ("enter", "select_node", "Select"),
-        ("space", "toggle_node", "Toggle"),
         ("/", "focus_search", "Search"),
         ("s", "focus_sort", "Sort"),
         ("H", "check_health", "Device health"),
@@ -145,7 +143,9 @@ class DiskTuiApp(App):
     def _node_label(self, node):
         mounted = "  [mounted]" if node.mount_points else ""
         fs = f"  {node.filesystem_type}" if node.filesystem_type != "unknown" else ""
-        return Text(f"{node.name}  {node.node_type}{fs}  {_capacity_label(node)}{mounted}")
+        usage = (f"  {node.filesystem_use_percent:.0f}% used"
+                 if node.filesystem_use_percent is not None else "")
+        return Text(f"{node.name}  {node.node_type}{fs}  {_capacity_label(node)}{usage}{mounted}")
 
     def _rebuild_topology(self, preferred_id=None):
         tree = self.query_one("#topology", Tree)
@@ -239,7 +239,7 @@ class DiskTuiApp(App):
             f"DEVICES  {len(roots)}     "
             f"STORAGE LAYERS  {len(nodes)}     "
             f"MOUNT INSTANCES  {len(mounts)}     "
-            f"RAW DEVICE CAPACITY  {format_bytes(capacity)}     "
+            f"TOP-LEVEL CAPACITY  {format_bytes(capacity)}     "
             f"HEALTH WARNINGS  {warnings}"
         )
         self.query_one("#overview", Static).update(text)
@@ -399,7 +399,7 @@ class DiskTuiApp(App):
         self.query_one("#sort", Select).focus()
 
     def action_focus_details(self):
-        self.query_one("#details", Static).focus()
+        self.query_one("#topology", Tree).focus()
 
     def action_show_info(self):
         self.action_focus_details()
@@ -482,6 +482,7 @@ class DiskTuiApp(App):
     def action_refresh(self):
         selected = self.selected_node_id
         self.notify("Refreshing storage inventory…")
+        self.query_one("#overview", Static).update("REFRESHING STORAGE INVENTORY…")
         def work():
             success = device_manager.refresh()
             self.call_from_thread(self._complete_inventory_refresh, success, selected)
