@@ -38,6 +38,10 @@ class InfoScreen(Screen):
     # def on_mount(self):
     #     self.update_data()
 
+    @staticmethod
+    def _format_bytes(value):
+        return "N/A" if value is None else f"{value / (1024**3):,.1f} GiB"
+
     def update_data(self, data: PartitionInfo):
         self.info_tb.clear(columns=True)
         self.info_tb.add_columns("Key", "Value")
@@ -57,10 +61,12 @@ class InfoScreen(Screen):
         self.info_tb.add_row("Size", data.size_str)
 
         if data.is_mounted:
-            self.info_tb.add_row("Free Size", data.free_size_str)
+            self.info_tb.add_row("Filesystem Size", self._format_bytes(data.filesystem_size))
+            self.info_tb.add_row("Free Size", self._format_bytes(data.free_size))
+            self.info_tb.add_row("Available to User", self._format_bytes(data.available_size))
             self.info_tb.add_row("Used Size", data.used_size_str)
-            self.info_tb.add_row("Usage %", f"{data.used_percent:.2f}%")
-            self.info_tb.add_row("Mount Point", data.mount_point)
+            self.info_tb.add_row("Usage %", "N/A" if data.used_percent is None else f"{data.used_percent:.2f}%")
+            self.info_tb.add_row("Mount Point(s)", ", ".join(data.mount_points) or data.mount_point)
         else:
             self.info_tb.add_row("Mount Point", "[i]Not mounted[/i]")
 
@@ -199,7 +205,6 @@ class BlockDeviceBox(Widget):
     
     def next_partition(self, curr_p, inc) -> int | None:
         if not self.nav_map:
-            print('Error: empty nav map:', self.nav_map)
             return None
         try:
             current = self.get_nav_index(curr_p)
@@ -284,7 +289,9 @@ class DiskTuiApp(App):
 
     def action_move_lr(self, dir_):
         """Move selection Left/Right within the current block device."""
-        target_block = self.query_one(f"#block_{self.b_idx}", BlockDeviceBox)
+        target_block = self.query_one_optional(f"#block_{self.b_idx}", BlockDeviceBox)
+        if target_block is None:
+            return None
         # look at navigation map and give next non-hidden partition
         new_index = target_block.next_partition(self.p_idx, dir_)
 
@@ -378,6 +385,14 @@ class DiskTuiApp(App):
 
     # ── actions ──────────────────────────────────────────────
 
+    def _select_first_visible(self):
+        for block in self.query(BlockDeviceBox):
+            first = block.first_partition()
+            if first is not None:
+                self._navigate_to(block.b_idx, first)
+                return
+        self.b_idx = self.p_idx = 0
+
     def action_toggle_partition_filter(self):
         modes = list(PartitionFilter)
         next_mode = modes[(modes.index(self.partition_filter) + 1) % len(modes)]
@@ -385,9 +400,12 @@ class DiskTuiApp(App):
         self.partition_filter = next_mode
         self.refresh_partition_visibility()
 
-        for _ in self.query(BlockDeviceBox):
-            _.update_navigation_map()
-            _.watch_n_cols()
+        for block in self.query(BlockDeviceBox):
+            block.update_navigation_map()
+            block.watch_n_cols()
+        selected = self.query_one_optional(f"#p_{self.b_idx}_{self.p_idx}", PartBox)
+        if selected is None or not selected.is_navigable():
+            self._select_first_visible()
 
     # def action_move_lr(self, dir_: int) -> None:
     #     """Move selection Left/Right within the current block device."""
@@ -467,8 +485,19 @@ class DiskTuiApp(App):
             pbox.show_used = target_state
 
     def action_refresh(self):
+        selected = self.query_one_optional(f"#p_{self.b_idx}_{self.p_idx}", PartBox)
+        selected_path = selected.pinfo.path if selected else None
         device_manager.refresh()
+        self.b_idx = self.p_idx = 0
         self.refresh(recompose=True)
+        def restore_selection():
+            for block in self.query(BlockDeviceBox):
+                for part_box in block.query(PartBox):
+                    if selected_path and part_box.pinfo.path == selected_path and part_box.is_navigable():
+                        self._navigate_to(block.b_idx, int(part_box.id.split("_")[-1]))
+                        return
+            self._select_first_visible()
+        self.call_after_refresh(restore_selection)
 
     def action_quit(self):
         self.exit()
