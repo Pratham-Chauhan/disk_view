@@ -76,7 +76,7 @@ Help users understand what consumes space on mounted filesystems. Provide an on-
 - The scanner compares opened-directory device/inode identity with the preceding no-follow stat and uses mount IDs when available to reject same-device bind-mount crossings.
 - Each Textual scan worker receives an immutable reference to its own cancellation event. Rescans set the previous event, cancel the prior worker, and stale worker completions are ignored.
 - Permission denial, disappearing entries, and deterministic directory-to-symlink replacement have regression coverage.
-- The cross-increment verification matrix now runs 93 tests per Python version; see the [engineering audit](AUDIT-INC-001-005.md).
+- The cross-increment verification matrix now runs 96 tests per Python version; see the [engineering audit](AUDIT-INC-001-005.md).
 
 ## Explicitly out of scope
 
