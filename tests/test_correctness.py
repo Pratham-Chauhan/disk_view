@@ -196,7 +196,7 @@ class DeviceManagerTests(unittest.TestCase):
             return subprocess.CompletedProcess(args, 1, "", "optional tool unavailable")
         manager = DeviceManager(runner=runner)
         self.assertTrue(manager.refresh())
-        self.assertEqual(calls, ["lsblk", "blkid", "findmnt"])
+        self.assertEqual(calls, ["lsblk", "blkid", "findmnt", "findmnt"])
         self.assertNotIn("smartctl", calls)
         self.assertNotIn("nvme", calls)
 
