@@ -164,7 +164,7 @@ class PartitionInfo(BaseModel):
     @computed_field
     @property
     def free_percent(self) -> Optional[float]:
-        if not self.mount_points or not self.filesystem_size or self.free_size is None:
+        if not self.mount_points or not self.filesystem_size or self.free_size is None or self.capacity_warning:
             return None
         return round(self.free_size / self.filesystem_size * 100, 2)
 
