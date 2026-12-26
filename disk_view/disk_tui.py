@@ -294,10 +294,12 @@ class DiskTuiApp(App):
                     detail.append(f"  {node.filesystem_type.upper()}", style="dim")
                     detail.append("\n")
                     percent = node.filesystem_use_percent
+                    available = node.filesystem_available
                     valid = (percent is not None and 0 <= percent <= 100
                              and node.filesystem_size is not None and node.filesystem_size > 0
                              and node.filesystem_used is not None
-                             and 0 <= node.filesystem_used <= node.filesystem_size)
+                             and 0 <= node.filesystem_used <= node.filesystem_size
+                             and (available is None or 0 <= available <= node.filesystem_size - node.filesystem_used))
                     if valid:
                         filled = round(percent / 100 * 24)
                         detail.append("  ")
@@ -314,7 +316,7 @@ class DiskTuiApp(App):
                     cards.append(Panel(detail, title=node.node_type.upper(),
                                        border_style="bright_blue" if identity == self.selected_node_id else "grey50",
                                        padding=(0, 1)))
-                pending.extend(children)
+                pending.extend(sorted(children, key=self._sort_key))
             if not cards:
                 cards = [Panel(Text("No child partitions or filesystem layers reported.", style="dim"))]
             title = f"{disk.vendor} {disk.model}".strip() or disk.name
@@ -334,6 +336,8 @@ class DiskTuiApp(App):
         tree.styles.display = "none" if self.view_mode == "visual" else "block"
         if self.view_mode == "topology":
             tree.focus()
+        else:
+            self.set_focus(None)
 
     def action_toggle_view(self):
         self.view_mode = "topology" if self.view_mode == "visual" else "visual"
