@@ -196,7 +196,12 @@ class DiskTuiApp(App):
 
         target = preferred_id if preferred_id in visible else None
         if target is None:
-            target = next(iter(visible), None)
+            visible_roots = [
+                identity for identity in visible
+                if nodes[identity].parent_id not in visible
+            ]
+            candidates = visible_roots or list(visible)
+            target = sorted(candidates, key=self._sort_key)[0] if candidates else None
         if target is not None:
             # Expand the path to the selected node before moving the cursor.
             ancestor = nodes[target].parent_id
