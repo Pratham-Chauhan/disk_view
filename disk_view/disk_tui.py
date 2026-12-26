@@ -100,13 +100,13 @@ class DiskTuiApp(App):
     def _matches(node, query):
         if not query:
             return True
+        health_cache = device_manager.health_cache
         values = (
             node.name, node.path, node.node_type, node.filesystem_type,
             node.filesystem_label, node.filesystem_uuid, node.signature_uuid,
             node.partition_label, node.partition_uuid, node.model, node.vendor,
             node.transport, " ".join(node.mount_points),
-            device_manager.health_cache.get(node.id).status
-            if node.id in device_manager.health_cache else "not queried",
+            health_cache[node.id].status if node.id in health_cache else "not queried",
         )
         haystack = " ".join(str(value or "") for value in values).casefold()
         return query in haystack
@@ -331,13 +331,19 @@ class DiskTuiApp(App):
 
     def _show_health(self, health, node):
         panel = self.query_one("#health", Static)
+        panel.remove_class("warning", "unknown")
         if health is None:
+            panel.add_class("unknown")
             panel.update(
                 "DEVICE HEALTH  ·  NOT QUERIED\n"
                 "Press H on a physical disk to request optional SMART / NVMe telemetry.\n"
                 "Health is independent of filesystem utilisation."
             )
             return
+        if health.status == "warning":
+            panel.add_class("warning")
+        elif health.status != "healthy":
+            panel.add_class("unknown")
         lines = [
             f"DEVICE HEALTH  ·  {health.status.upper()}",
             f"Source: {health.source}  |  Device: {health.path}",
@@ -519,6 +525,8 @@ class DiskTuiApp(App):
             if node:
                 self._show_health(health, node)
         self._update_overview()
+        if self.sort_mode == "health":
+            self._rebuild_topology(identity)
 
     def action_refresh(self):
         selected = self.selected_node_id
