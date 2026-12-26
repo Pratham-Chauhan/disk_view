@@ -243,7 +243,7 @@ class DeviceManagerTests(unittest.TestCase):
         part = PartitionInfo(name="sda1", path="/dev/sda1", type="ext4", disk_parent="sda")
         ok, message = manager.mount_partition(part)
         self.assertFalse(ok)
-        self.assertIn("could not be verified", message)
+        self.assertIn("Cannot verify current storage state", message)
         self.assertFalse(part.is_mounted)
 
     def test_unmount_success_with_failed_inventory_refresh_preserves_unknown_state(self):
