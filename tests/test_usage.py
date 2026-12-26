@@ -91,6 +91,14 @@ class UsageScannerTests(unittest.TestCase):
             screen._scan("/tmp", worker_event)
         self.assertIs(scanner.call_args.kwargs["cancel_event"], worker_event)
 
+    def test_stale_worker_progress_is_ignored_after_rescan(self):
+        screen = UsageScreen("/tmp")
+        screen._cancel_event = threading.Event()
+        stale_event = threading.Event()
+        with patch.object(screen, "query_one") as query_one:
+            screen._set_progress(stale_event, 5, 2)
+        query_one.assert_not_called()
+
     def test_missing_root_is_reported(self):
         with self.assertRaises(FileNotFoundError):
             scan_directory(self.root / "missing", mount_points=set())
