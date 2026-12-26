@@ -297,11 +297,15 @@ class DiskTuiApp(App):
         yield Footer()
 
     def on_mount(self):
-        next_moves = self.action_move_ud(0)
-        if next_moves:
-            self._navigate_to(*next_moves)
-        else:
-            self.notify('No partitions are available to navigate.', severity='warning')
+        if device_manager.last_error:
+            self.notify(
+                f"Storage inventory could not be refreshed: {device_manager.last_error}",
+                title="Inventory error", severity="error",
+            )
+        if not self.query(PartBox):
+            self.notify("No block-device partitions or layers are available.", severity="warning")
+            return
+        self._select_first_visible()
 
     @property
     def current_selected(self) -> PartBox:
@@ -515,7 +519,12 @@ class DiskTuiApp(App):
     def action_refresh(self):
         selected = self.query_one_optional(f"#p_{self.b_idx}_{self.p_idx}", PartBox)
         selected_path = selected.pinfo.path if selected else None
-        device_manager.refresh()
+        if not device_manager.refresh():
+            self.notify(
+                f"Inventory refresh failed; retaining the last known snapshot: {device_manager.last_error}",
+                title="Refresh failed", severity="error",
+            )
+            return
         self.b_idx = self.p_idx = 0
         self.refresh(recompose=True)
         def restore_selection():
