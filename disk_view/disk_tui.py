@@ -57,7 +57,9 @@ class InfoScreen(Screen):
         if data.part_name:
             self.info_tb.add_row("Partition Name", data.part_name)
 
-        self.info_tb.add_row("UUID", data.uuid or "Unknown")
+        self.info_tb.add_row("Filesystem UUID", data.uuid or "Unknown")
+        if data.signature_uuid:
+            self.info_tb.add_row("Content Signature UUID", data.signature_uuid)
         self.info_tb.add_row("Size", data.size_str)
         self.info_tb.add_row("Storage node type", data.node_type)
         self.info_tb.add_row("Node identity", data.node_id or "Unknown")
