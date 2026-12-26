@@ -27,7 +27,8 @@ Sprint labels indicate order, not fixed calendar duration. Split oversized work 
 | INC-002 | Storage topology and trustworthy device/filesystem intelligence | **Complete — M1 passed** |
 | INC-003 | TUI interaction and storage overview | **Complete — M2 passed** |
 | INC-004 | Filesystem usage analysis | **Complete — M3 passed** |
-| INC-005 | Safe, advanced storage operations | **Complete — M4 passed** |\n| INC-006 | Restore and extend the visual disk layout | **Active — visual view rebuilt; validation underway** |
+| INC-005 | Safe, advanced storage operations | **Complete — M4 passed** |
+| INC-006 | Restore and extend the visual disk layout | **Active — visual view rebuilt; validation underway** |
 
 See the [roadmap](ROADMAP.md), [engineering audit](AUDIT-INC-001-005.md), and individual increment plans in this directory. INC-006 is the active product increment and restores the original visual disk layout on the hardened storage model.
 
