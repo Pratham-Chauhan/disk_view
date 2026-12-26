@@ -486,7 +486,8 @@ class DeviceManager:
         return list(self._partitions.get(disk_name, []))
 
     def refresh_partition_info(self, part):
-        self.refresh()
+        if not self.refresh():
+            return False
         for updated in self._fetch_partitions(part.disk_parent):
             if updated.path == part.path or (part.node_id and updated.node_id == part.node_id):
                 for field in (
@@ -495,10 +496,11 @@ class DeviceManager:
                     "filesystem_version", "partition_uuid", "partition_type",
                 ):
                     setattr(part, field, getattr(updated, field))
-                return
+                return True
         part.set_mount_points([])
         part.filesystem_size = part.free_size = part.available_size = None
         part.free_size_str = "N/A"
+        return True
 
     @staticmethod
     def _error_message(error):
@@ -639,7 +641,8 @@ class DeviceManager:
         except (subprocess.SubprocessError, OSError) as error:
             self.refresh_partition_info(part)
             return False, self._error_message(error)
-        self.refresh_partition_info(part)
+        if not self.refresh_partition_info(part):
+            return False, f"Mount command completed, but inventory state could not be verified: {self.last_error}"
         if target not in part.mount_points:
             return False, "Mount command completed, but the mount is not present in the system mount table."
         return True, ""
@@ -655,7 +658,8 @@ class DeviceManager:
                 self._run_privileged(["umount", target])
             except (subprocess.SubprocessError, OSError) as error:
                 errors.append(self._error_message(error))
-        self.refresh_partition_info(part)
+        if not self.refresh_partition_info(part):
+            return False, f"Unmount attempted, but inventory state could not be verified: {self.last_error}"
         if part.mount_points:
             return False, "; ".join(errors) if errors else "One or more mount targets remain mounted."
         return True, "; ".join(errors) if errors else ""
