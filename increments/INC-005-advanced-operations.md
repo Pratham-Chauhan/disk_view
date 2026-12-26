@@ -13,7 +13,7 @@ Add useful operational actions only after inventory and state modelling are trus
 | Operation | Target / preconditions | Privilege and side effects | Verification |
 |---|---|---|---|
 | Mount | Freshly revalidated filesystem; supported type; `findmnt` available; target under a real mount root and either absent or an empty non-symlink directory; target not already mounted | Narrowly scoped sudo `mkdir --`/mount; no recursive `mkdir -p` | Refresh and confirm proposed target appears in observed mount table |
-| Unmount | Selected mounted partition; exact observed mount targets enumerated | Narrowly scoped sudo umount; no force flag; busy targets fail visibly | Refresh and confirm all observed targets are gone |
+| Unmount | Freshly revalidated filesystem identity; `findmnt` available; current mount targets read from refreshed inventory | Narrowly scoped sudo umount; no force flag; busy targets fail visibly | Refresh and confirm all observed targets are gone |
 | Power off removable disk | Freshly revalidated physical disk identified as removable or USB; `findmnt` and complete sysfs relationships available; no mounted or unresolved child/holder/backing layer | udisksctl power-off; polkit may prompt; device disconnects | Refresh inventory and confirm device identity/path disappeared |
 | Copy identifiers | Selected inventory node | Terminal clipboard integration; no storage mutation | Clipboard receives device path and available UUID/PARTUUID/signature identifiers |
 | Open mount point | Selected node has an existing mount target | xdg-open with argument vector, no shell; launches configured file handler | Target existence checked before launch; launch failure reported |
@@ -76,6 +76,7 @@ Final verification: [GitHub Actions run 51924711063](https://github.com/zharia/d
 ## Post-delivery hardening
 
 - Mounting no longer uses `mkdir -p`. It revalidates the selected node after a fresh inventory read, requires mount-state visibility, validates the mount root, sanitises the target name, and rejects symlinks, non-directories, non-empty directories, and existing mount points.
+- Unmounting now refreshes and revalidates the selected filesystem and obtains its current targets from the fresh inventory before issuing any `umount` command. Stale targets are not acted upon; unavailable inventory fails closed.
 - Eject now revalidates the selected disk's stable ID, path and major:minor identity after refresh. It requires `findmnt` and successful sysfs discovery for both `slaves` and `holders`; graph traversal covers child, holder and backing-device edges, detects cycles, and refuses unresolved relationships.
 - Added regression coverage for stale/disappeared selections, refresh failures, holder-only mounted layers, incomplete/unresolved graph edges, unavailable mount inventory, and mount-target collisions.
 - CI now runs Ruff, builds wheel and source distributions, smoke-imports the wheel, and runs 86 regression tests per Python version.
