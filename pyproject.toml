@@ -18,10 +18,13 @@ dependencies = [
 ]
 
 [project.scripts]
-disk-view = "disk_view.disk_tui:main"
+disk-view = "disk_view.cli:main"
 
 [tool.setuptools]
 packages = ["disk_view"]
 
 [tool.setuptools.package-data]
 disk_view = ["*.tcss"]
+
+[tool.setuptools.data-files]
+"share/man/man1" = ["man/disk-view.1"]
