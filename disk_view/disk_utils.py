@@ -187,6 +187,7 @@ class DeviceManager:
                                 target=self._decode_mount_path(str(target)),
                                 filesystem_type=str(item.get("fstype") or "unknown"),
                                 options=str(item.get("options") or ""),
+                                uuid=(source[5:] if source.startswith("UUID=") else ""),
                             ))
                         visit(item.get("children") or [])
                 visit(data.get("filesystems") or [])
@@ -310,6 +311,8 @@ class DeviceManager:
                     matched = by_name[clean]
                     break
             if matched:
+                if not mount.uuid:
+                    mount.uuid = matched.filesystem_uuid
                 if mount.target not in matched.mount_points:
                     matched.mount_points.append(mount.target)
                 if matched.filesystem_type == "unknown":
