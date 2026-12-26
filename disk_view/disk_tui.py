@@ -66,6 +66,7 @@ class DiskTuiApp(App):
         self.sort_mode = "name"
         self._node_tree = {}
         self._children = {}
+        self._health_snapshot = {}
         self._health_request_node = None
 
     def compose(self) -> ComposeResult:
@@ -100,7 +101,7 @@ class DiskTuiApp(App):
     def _matches(node, query):
         if not query:
             return True
-        health_cache = device_manager.health_cache
+        health_cache = self._health_snapshot
         values = (
             node.name, node.path, node.node_type, node.filesystem_type,
             node.filesystem_label, node.filesystem_uuid, node.signature_uuid,
@@ -113,6 +114,7 @@ class DiskTuiApp(App):
 
     def _build_relationships(self):
         nodes = device_manager.storage_nodes
+        self._health_snapshot = device_manager.health_cache
         children = {identity: [] for identity in nodes}
         for identity, node in nodes.items():
             for child_id in node.children:
@@ -133,7 +135,7 @@ class DiskTuiApp(App):
         if self.sort_mode == "filesystem":
             return ((node.filesystem_type or "~").casefold(), node.name.casefold())
         if self.sort_mode == "health":
-            health = device_manager.health_cache.get(identity)
+            health = self._health_snapshot.get(identity)
             status = health.status if health else "not-queried"
             rank = {"warning": 0, "unknown": 1, "unavailable": 2,
                     "not-queried": 3, "healthy": 4}
@@ -160,7 +162,7 @@ class DiskTuiApp(App):
         fs = f"  {node.filesystem_type}" if node.filesystem_type != "unknown" else ""
         usage = (f"  {node.filesystem_use_percent:.0f}% used"
                  if node.filesystem_use_percent is not None else "")
-        health = device_manager.health_cache.get(node.id)
+        health = self._health_snapshot.get(node.id)
         health_label = f"  [health: {health.status}]" if health else ""
         return Text(
             f"{node.name}  {node.node_type}{fs}  {_capacity_label(node)}"
