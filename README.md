@@ -8,7 +8,7 @@
 
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Textual](https://img.shields.io/badge/Terminal_UI-Textual-5B8DEF)](https://textual.textualize.io/)
-[![Platform](https://img.shields.io/badge/Platform-Linux- FCC624?logo=linux&logoColor=black)](https://www.kernel.org/)
+[![Platform](https://img.shields.io/badge/Platform-Linux-FCC624?logo=linux&logoColor=black)](https://www.kernel.org/)
 
 </div>
 
