@@ -75,7 +75,8 @@ class DiskTuiApp(App):
             yield Input(placeholder="Filter by device, path, filesystem, UUID or mount point  (/)", id="search")
             yield Select(
                 [("Name", "name"), ("Capacity (largest first)", "capacity"),
-                 ("Mount point", "mount")],
+                 ("Mount point", "mount"), ("Filesystem", "filesystem"),
+                 ("Health (attention first)", "health")],
                 value="name", allow_blank=False, id="sort",
             )
         with Horizontal(id="workspace"):
@@ -104,6 +105,8 @@ class DiskTuiApp(App):
             node.filesystem_label, node.filesystem_uuid, node.signature_uuid,
             node.partition_label, node.partition_uuid, node.model, node.vendor,
             node.transport, " ".join(node.mount_points),
+            device_manager.health_cache.get(node.id).status
+            if node.id in device_manager.health_cache else "not queried",
         )
         haystack = " ".join(str(value or "") for value in values).casefold()
         return query in haystack
@@ -127,6 +130,14 @@ class DiskTuiApp(App):
         if self.sort_mode == "mount":
             return ((min(node.mount_points).casefold() if node.mount_points else "~"),
                     node.name.casefold())
+        if self.sort_mode == "filesystem":
+            return ((node.filesystem_type or "~").casefold(), node.name.casefold())
+        if self.sort_mode == "health":
+            health = device_manager.health_cache.get(identity)
+            status = health.status if health else "not-queried"
+            rank = {"warning": 0, "unknown": 1, "unavailable": 2,
+                    "not-queried": 3, "healthy": 4}
+            return (rank.get(status, 2), node.name.casefold())
         return node.name.casefold()
 
     def _visible_node_ids(self, query):
