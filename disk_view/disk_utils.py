@@ -40,6 +40,7 @@ class DeviceManager:
         self._mounts: List[MountInstance] = []
         self._last_error: Optional[str] = None
         self._refresh_lock = threading.Lock()
+        self._health_lock = threading.Lock()
         self._health_cache: Dict[str, DeviceHealth] = {}
         self._health_executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="disk-view-health")
 
@@ -438,10 +439,11 @@ class DeviceManager:
         self._partitions = partitions
         self._mounts = mounts
         self._filesystems = self._build_filesystems(nodes, mounts)
-        self._health_cache = {
-            key: value for key, value in self._health_cache.items()
-            if key in nodes and value.path == nodes[key].path
-        }
+        with self._health_lock:
+            self._health_cache = {
+                key: value for key, value in self._health_cache.items()
+                if key in nodes and value.path == nodes[key].path
+            }
         self._last_error = None
 
     def refresh(self):
@@ -502,6 +504,11 @@ class DeviceManager:
         return str(error)
 
 
+    def _store_health(self, health):
+        with self._health_lock:
+            self._health_cache[health.device_id] = health
+        return health
+
     @staticmethod
     def _health_metric(name, value, unit="", meaning="", source=""):
         return HealthMetric(name=name, value=value, unit=unit, meaning=meaning, source=source)
@@ -545,7 +552,7 @@ class DeviceManager:
                         source="nvme-cli", status=("warning" if warning else "healthy") if metrics else "unknown",
                         metrics=metrics,
                     )
-                    self._health_cache[node.id] = health
+                    self._store_health(health)
                     return health
             except (OSError, subprocess.SubprocessError, ValueError, TypeError):
                 pass
@@ -586,7 +593,7 @@ class DeviceManager:
                         source="smartctl", status=status, metrics=metrics,
                         error="" if metrics or smart_status is not None else "SMART data unavailable",
                     )
-                    self._health_cache[node.id] = health
+                    self._store_health(health)
                     return health
             except (OSError, subprocess.SubprocessError, ValueError, TypeError):
                 pass
@@ -596,7 +603,7 @@ class DeviceManager:
             source="none", status="unavailable",
             error="No supported read-only health utility or accessible health data.",
         )
-        self._health_cache[node.id] = health
+        self._store_health(health)
         return health
 
     def request_health(self, node_id: str) -> Future:
@@ -608,7 +615,8 @@ class DeviceManager:
 
     @property
     def health_cache(self):
-        return dict(self._health_cache)
+        with self._health_lock:
+            return dict(self._health_cache)
 
     def _run_privileged(self, args):
         return self._runner(["sudo", *args], capture_output=True, text=True, timeout=15, check=True)
