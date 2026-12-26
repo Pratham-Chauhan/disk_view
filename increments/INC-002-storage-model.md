@@ -92,7 +92,7 @@ Replace the narrow disk/partition view with a faithful, layered inventory of Lin
 ### Verification
 
 - Regression suite: **44 tests passed**, including Linux read-only inventory discovery, empty-inventory TUI behaviour, and background refresh execution.
-- GitHub Actions: [run 51921077648](https://github.com/zharia/disk_view/actions/runs/51921077648) passed on Python 3.10, 3.11, 3.12, and 3.13; dependency installation, compileall, and full unittest suite.
+- GitHub Actions: [run 51921309573](https://github.com/zharia/disk_view/actions/runs/51921309573) passed on Python 3.10, 3.11, 3.12, and 3.13; dependency installation, compileall, and full unittest suite.
 - No mount, unmount, format, repair, or other storage mutation was performed by tests.
 
 ### Known limitations
