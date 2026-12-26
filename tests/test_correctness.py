@@ -52,10 +52,14 @@ class DeviceManagerTests(unittest.TestCase):
         class Runner:
             def __call__(self, *args, **kwargs):
                 return subprocess.CompletedProcess(args[0], 0, json.dumps({
-                    "filesystems": [{"target": "/mnt/a"}, {"target": "/mnt/b"}]
+                    "filesystems": [
+                        {"target": "/mnt/a", "children": [{"target": "/mnt/a/nested"}]},
+                        {"target": "/mnt/b"},
+                    ]
                 }), "")
         manager = DeviceManager(disk_info=object(), runner=Runner())
-        self.assertEqual(manager._mount_targets("/dev/sda1"), ["/mnt/a", "/mnt/b"])
+        self.assertEqual(manager._mount_targets("/dev/sda1"),
+                         ["/mnt/a", "/mnt/a/nested", "/mnt/b"])
 
 
     def test_mount_paths_decode_kernel_octal_escapes(self):
