@@ -402,6 +402,19 @@ class OptionalHealthTests(unittest.TestCase):
                          "Estimated endurance consumed; not filesystem usage")
         self.assertEqual(calls[0][0], "nvme")
 
+
+    def test_partial_nvme_health_log_is_unknown_not_healthy(self):
+        payload = {"percentage_used": 8, "media_errors": 0}
+        def runner(args, **kwargs):
+            return subprocess.CompletedProcess(args, 0, json.dumps(payload), "")
+        manager = DeviceManager(runner=runner)
+        node = StorageNode(id="259:2", name="nvme2n1", path="/dev/nvme2n1",
+                           node_type="disk", transport="nvme")
+        manager._storage_nodes[node.id] = node
+        with patch("disk_view.disk_utils.shutil.which", side_effect=lambda name: "/usr/bin/nvme" if name == "nvme" else None):
+            health = manager.collect_health(node.id)
+        self.assertEqual(health.status, "unknown")
+
     def test_nvme_critical_warning_is_not_reported_healthy(self):
         payload = {"critical_warning": 2, "percentage_used": 5}
         def runner(args, **kwargs):
