@@ -76,23 +76,23 @@ Replace the narrow disk/partition view with a faithful, layered inventory of Lin
 
 - Replaced `diskinfo` discovery with `lsblk --json --bytes --all --tree --merge`. Explicit output columns are used; older util-linux versions fall back to a reduced column set and, if necessary, retry without `--merge`.
 - Device identity uses major:minor when available and the canonical device path otherwise. Duplicate appearances in merged trees are deduplicated.
-- The graph retains node type, size, model/vendor/serial, transport, rotational/removable/read-only flags, filesystem/partition signatures, and explicit parent/child relationships. Sysfs slave/holder edges supplement the display tree for layered and N:M relationships.
+- The graph retains node type, size, model/vendor/serial, transport, rotational/removable/read-only flags, filesystem/partition signatures, and explicit parent/child relationships. Filesystem UUIDs are distinct from container/signature UUIDs (LUKS, LVM PV, RAID member, swap). Sysfs slave/holder edges supplement the display tree for layered and N:M relationships.
 - Unknown device classes and filesystem signatures remain visible. Known container signatures (LUKS, LVM PV, MD RAID members, swap) are not misrepresented as mounted filesystems.
-- `blkid --output export` fills missing filesystem and partition identity without overwriting populated lsblk fields. `findmnt --json --list` provides mount instances with source(s), target, type, and options.
+- `blkid --output export` fills missing filesystem and partition identity without overwriting populated lsblk fields. `findmnt --json --list` provides mount instances with source(s), target, type, UUID, and options. Multi-source mount instances are reconciled to every backing block node.
 - Filesystem identity is grouped independently from backing block nodes. Multi-source filesystems and multiple mount instances are preserved; `statvfs` supplies live mounted capacity where available.
-- Normal discovery requires no `sudo` and does not invoke SMART utilities. Missing optional `blkid` or `findmnt` degrades gracefully; missing or malformed `lsblk` reports an error and retains the last known-good snapshot.
+- Normal discovery requires no `sudo` and does not invoke SMART utilities. Missing optional `blkid` or `findmnt` degrades gracefully and is exposed through capability flags and warnings; missing or malformed `lsblk` reports an error and retains the last known-good snapshot.
 
 ### Optional device health
 
 - `request_health(node_id)` returns a Future so callers can request health outside the UI thread. It is never invoked by ordinary inventory refresh.
 - NVMe health is collected with `nvme smart-log` when available; otherwise `smartctl` JSON is used where supported. ATA SMART and NVMe metrics retain distinct semantics, source, units, and descriptions.
 - Missing tools, inaccessible devices, or absent health data are represented as unavailable/unknown, never healthy. SMART non-zero warning exit codes are not silently labelled healthy.
-- The existing TUI detail screen exposes storage-layer identity and relationships. Manual inventory refresh now runs in a Textual thread worker and restores selection after completion.
+- The existing TUI detail screen exposes storage-layer identity and relationships. Manual inventory refresh now runs in a Textual thread worker and restores selection after completion. Mount/unmount results remain unverified if a subsequent inventory refresh fails; the prior observed state is preserved.
 
 ### Verification
 
-- Regression suite: **40 tests passed**, including Linux read-only inventory discovery, empty-inventory TUI behaviour, and background refresh execution.
-- GitHub Actions: [run 51920563608](https://github.com/zharia/disk_view/actions/runs/51920563608) passed on Python 3.10, 3.11, 3.12, and 3.13; dependency installation, compileall, and full unittest suite.
+- Regression suite: **43 tests passed**, including Linux read-only inventory discovery, empty-inventory TUI behaviour, and background refresh execution.
+- GitHub Actions: [run 51921077648](https://github.com/zharia/disk_view/actions/runs/51921077648) passed on Python 3.10, 3.11, 3.12, and 3.13; dependency installation, compileall, and full unittest suite.
 - No mount, unmount, format, repair, or other storage mutation was performed by tests.
 
 ### Known limitations
