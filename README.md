@@ -57,12 +57,11 @@ Better visibility is a modest but meaningful contribution to better computing: i
 
 ### On the roadmap
 
-The correctness, structured-inventory and storage-console foundations are implemented. Planned work includes:
+The correctness, structured-inventory, storage-console and on-demand filesystem-usage capabilities are implemented. Planned work includes:
 
-- **On-demand filesystem usage analysis** — inspect mounted directory trees, rank large consumers, and compare apparent versus allocated file sizes.
-- Filesystem-specific maintenance integrations, subject to a separate safety and approval gate.
+- Filesystem-specific maintenance integrations, subject to a separate safety and approval gate. On-demand directory-usage analysis is implemented in INC-004, not planned work.
 
-See the [development roadmap](increments/ROADMAP.md) and [increment plans](increments/README.md) for the delivery sequence, milestones, sprint scopes, and acceptance criteria. INC-001 through INC-005 are complete. The controlled storage operations are covered by 66 passing tests across Python 3.10–3.13. Planned capabilities should not be mistaken for features already implemented.
+See the [development roadmap](increments/ROADMAP.md) and [increment plans](increments/README.md) for the delivery sequence, milestones, sprint scopes, and acceptance criteria. INC-001 through INC-005 are complete. The latest baseline CI run passed 66 tests on each of Python 3.10–3.13; the engineering audit records additional hardening findings that remain open. Planned capabilities should not be mistaken for features already implemented.
 
 ## Installation
 
@@ -176,7 +175,7 @@ Each increment is divided into sprints with deliverables and testable acceptance
 [Completed: INC-002 — Storage topology and intelligence](increments/INC-002-storage-model.md)  
 [Completed: INC-003 — TUI interaction and storage overview](increments/INC-003-interaction.md)  
 [Completed: INC-004 — Filesystem usage analysis](increments/INC-004-usage-analysis.md)  
-[Current increment: INC-005 — Advanced and safe operations](increments/INC-005-advanced-operations.md)
+[Completed: INC-005 — Advanced and safe operations](increments/INC-005-advanced-operations.md)
 
 ### Running the tests
 
