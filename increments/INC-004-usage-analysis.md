@@ -22,8 +22,8 @@ Help users understand what consumes space on mounted filesystems. Provide an on-
 
 ### Sprint 1 — Scanner design and safety — Complete
 - Added disk_view/usage.py with an isolated scanner and typed result/issue records.
-- Canonicalises the selected root once, uses scandir and stat(follow_symlinks=False), and never follows symlinks.
-- Reads /proc/self/mountinfo to identify nested mount boundaries; also checks st_dev so other filesystems cannot be traversed if mount metadata is incomplete.
+- Resolves the selected root once and traverses by open directory descriptors. Entries are inspected with descriptor-relative stat; child directories are opened with O_DIRECTORY|O_NOFOLLOW and verified with fstat before descent. Symlink substitution between inspection and open is rejected.
+- Reads /proc/self/mountinfo to identify nested mount boundaries; compares Linux mount IDs from /proc/self/fdinfo where available, and also checks st_dev. This detects bind mounts on the same device as well as ordinary filesystem boundaries.
 - Tracks (st_dev, st_ino) for hard-link de-duplication within a scan.
 - Permission and disappearing-path errors are retained as issues rather than aborting the entire scan.
 - Cancellation returns partial aggregate results; interactive scans are capped at 50,000 directory entries.
@@ -42,7 +42,7 @@ Help users understand what consumes space on mounted filesystems. Provide an on-
 - No automatic scan occurs at startup. A mount target that has disappeared is rejected with an explicit notification.
 
 ### Sprint 4 — Tests, performance and documentation — Implemented
-- Added tests/test_usage.py for nested aggregation, symlink safety, same-device nested mount boundaries, hard links, sparse files, cancellation, entry limits and missing roots.
+- Added tests/test_usage.py for nested aggregation, symlink safety including deterministic directory-to-symlink replacement, same-device nested mount boundaries, hard links, sparse files, cancellation, entry limits, missing roots, permission-denied directories, and disappearing entries. Worker tests verify each scan captures its own cancellation event.
 - Interactive scan bound: 50,000 entries. This bounds scan work and the number of rows subsequently materialised by the TUI.
 - Updated README controls, feature description and usage instructions.
 - GitHub Actions run [51923733059](https://github.com/zharia/disk_view/actions/runs/51923733059) passed on Python 3.10, 3.11, 3.12 and 3.13; **55 tests passed** in each matrix job.
@@ -54,7 +54,7 @@ Help users understand what consumes space on mounted filesystems. Provide an on-
 - Directory metadata, symlink target contents, device nodes, sockets and other non-regular files are not included in file totals.
 - Hard-linked files are charged to the first encountered path only. Their allocation is not duplicated across directory totals.
 - Filesystem compression, reflinks, snapshots, quotas and copy-on-write sharing can make allocated totals differ from physical device consumption.
-- The scan is a live observation, not a filesystem snapshot; files may change while it runs.
+- The scan is a live observation, not a filesystem snapshot; files may change while it runs. Descriptor-relative traversal prevents path replacement from redirecting recursion through a symlink; opened directory identity and mount ID are rechecked before descent.
 - The interactive view deliberately limits a scan to 50,000 entries. Truncated scans are labelled as partial.
 - Permission errors are collected by the scanner; a summary count is shown in the TUI.
 
@@ -69,6 +69,14 @@ Help users understand what consumes space on mounted filesystems. Provide an on-
 - [x] Scanning is on-demand and runs off the TUI thread.
 - [x] Interactive scans are bounded and no privileged access is required.
 - [x] Python 3.10–3.13 CI matrix passes on the implementation commit; 55 tests passed on each version.
+
+## Post-delivery hardening
+
+- Directory traversal now uses descriptor-relative operations and O_NOFOLLOW rather than recursively reopening path strings.
+- The scanner compares opened-directory device/inode identity with the preceding no-follow stat and uses mount IDs when available to reject same-device bind-mount crossings.
+- Each Textual scan worker receives an immutable reference to its own cancellation event. Rescans set the previous event, cancel the prior worker, and stale worker completions are ignored.
+- Permission denial, disappearing entries, and deterministic directory-to-symlink replacement have regression coverage.
+- The cross-increment verification matrix now runs 86 tests per Python version; see the [engineering audit](AUDIT-INC-001-005.md).
 
 ## Explicitly out of scope
 
