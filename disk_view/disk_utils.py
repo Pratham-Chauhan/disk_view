@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import subprocess
+import threading
 from concurrent.futures import Future, ThreadPoolExecutor
 from typing import Dict, List, Optional, Tuple
 
@@ -38,6 +39,7 @@ class DeviceManager:
         self._filesystems: List[FilesystemInfo] = []
         self._mounts: List[MountInstance] = []
         self._last_error: Optional[str] = None
+        self._refresh_lock = threading.Lock()
         self._health_cache: Dict[str, DeviceHealth] = {}
         self._health_executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="disk-view-health")
 
@@ -444,13 +446,14 @@ class DeviceManager:
 
     def refresh(self):
         """Atomically replace the current snapshot only after a successful lsblk parse."""
-        try:
-            self._refresh_structured()
-        except (OSError, subprocess.SubprocessError, RuntimeError, ValueError, TypeError) as error:
-            self._last_error = str(error)
-            # Retain the last known-good snapshot; callers can surface last_error.
-            return False
-        return True
+        with self._refresh_lock:
+            try:
+                self._refresh_structured()
+            except (OSError, subprocess.SubprocessError, RuntimeError, ValueError, TypeError) as error:
+                self._last_error = str(error)
+                # Retain the last known-good snapshot; callers can surface last_error.
+                return False
+            return True
 
     def _mount_targets(self, path):
         try:
