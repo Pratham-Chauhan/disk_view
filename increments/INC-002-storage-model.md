@@ -1,6 +1,6 @@
 # INC-002 — Storage topology and intelligence
 
-**Status:** Implemented; final CI verification pending  
+**Status:** Complete — M1 passed  
 **Depends on:** INC-001 / M0  
 **Target milestone:** M1 — Trustworthy storage inventory
 
@@ -30,9 +30,9 @@ Replace the narrow disk/partition view with a faithful, layered inventory of Lin
 - [x] Stable major:minor identity with device-path fallback; merged duplicate nodes are deduplicated.
 
 **Acceptance criteria**
-- Nested relationships survive parsing.
-- Unknown types remain visible.
-- Malformed or partial output is reported without crashing.
+- [x] Nested relationships survive parsing.
+- [x] Unknown types remain visible.
+- [x] Malformed or partial output is reported without crashing.
 
 ### Sprint 2 — Filesystem and mount reconciliation
 
@@ -42,9 +42,9 @@ Replace the narrow disk/partition view with a faithful, layered inventory of Lin
 - [x] Reconcile mount sources by device path, kernel name, or filesystem UUID.
 
 **Acceptance criteria**
-- Source device, filesystem identity, and mount target are distinct.
-- Multiple mount targets are represented.
-- Missing tools and permission limits are explicit.
+- [x] Source device, filesystem identity, and mount target are distinct.
+- [x] Multiple mount targets are represented.
+- [x] Missing tools and permission limits are explicit.
 
 ### Sprint 3 — Optional device health
 
@@ -54,9 +54,9 @@ Replace the narrow disk/partition view with a faithful, layered inventory of Lin
 - [x] Keep health out of base discovery and expose asynchronous request_health futures.
 
 **Acceptance criteria**
-- Base inventory remains available without health tools.
-- Metrics are labelled with source and semantics.
-- Unavailable is never reported as healthy.
+- [x] Base inventory remains available without health tools.
+- [x] Metrics are labelled with source and semantics.
+- [x] Unavailable is never reported as healthy.
 
 ### Sprint 4 — M1 integration and verification
 
@@ -66,9 +66,9 @@ Replace the narrow disk/partition view with a faithful, layered inventory of Lin
 - [x] Document Linux utility requirements, inventory semantics, optional health tools, and current UI limits.
 
 **Acceptance criteria**
-- No supported device disappears because its type or filesystem is unfamiliar.
-- Topology and mount relationships are inspectable.
-- Discovery performs no privileged mutation.
+- [x] No supported device disappears because its type or filesystem is unfamiliar.
+- [x] Topology and mount relationships are inspectable.
+- [x] Discovery performs no privileged mutation.
 
 ## Implementation record
 
@@ -91,8 +91,8 @@ Replace the narrow disk/partition view with a faithful, layered inventory of Lin
 
 ### Verification
 
-- Regression suite: 40 tests, including the Linux read-only inventory smoke test and empty-inventory TUI test.
-- GitHub Actions: Python 3.10, 3.11, 3.12, and 3.13; dependency installation, compileall, and full unittest suite.
+- Regression suite: **40 tests passed**, including Linux read-only inventory discovery, empty-inventory TUI behaviour, and background refresh execution.
+- GitHub Actions: [run 51920563608](https://github.com/zharia/disk_view/actions/runs/51920563608) passed on Python 3.10, 3.11, 3.12, and 3.13; dependency installation, compileall, and full unittest suite.
 - No mount, unmount, format, repair, or other storage mutation was performed by tests.
 
 ### Known limitations
