@@ -29,7 +29,7 @@ Restore the original Disk View visual affordance as the primary interface: separ
 ## Sprint 2 — Interaction and verification
 
 - [x] Add keyboard selection across visible visual cards.
-- [ ] Add fixture-driven UI regression coverage for the visual view and view switching.
+- [x] Add fixture-driven UI regression coverage for the visual view, selection and view switching (execution pending CI).
 - [ ] Run the complete test suite, Ruff checks and packaging/CI matrix.
 - [ ] Review terminal widths and high-cardinality devices against a live Linux inventory.
 - [ ] Replace or recapture the README screenshot from the rebuilt interface.
