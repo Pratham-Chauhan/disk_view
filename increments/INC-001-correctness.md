@@ -136,12 +136,12 @@ Make the existing application trustworthy before adding capabilities. Correct si
 
 ### Regression coverage
 
-The new `tests/test_correctness.py` covers filesystem-versus-partition accounting, reserved space, zero and unknown values, block-unit conversion, multiple mount targets, missing `findmnt`, verified mount success, unobserved mount success, permission errors, timeout/missing-command handling, multi-target unmount, busy-target failure, unsupported swap mounting, and base discovery without SMART enrichment.
+The new `tests/test_correctness.py` covers filesystem-versus-partition accounting, reserved space, zero and unknown values, block-unit conversion, multiple mount targets, missing `findmnt`, escaped mount-path decoding, verified mount success, unobserved mount success, permission errors, timeout/missing-command handling, multi-target unmount, busy-target failure, unsupported swap mounting, and base discovery without SMART enrichment.
 
 ### Verification record
 
 - **Local command:** `python -m unittest discover -s tests -v`
-- **Result:** 16 isolated regression cases passed in the available local harness.
+- **Result:** 17 isolated regression cases passed in the available local harness.
 - **Environment limitation:** this execution environment did not have `diskinfo` or `textual` installed and could not reach package indexes. The unit harness supplied a minimal import stub for diskinfo; it did not exercise real udev discovery, findmnt integration against host devices, or a live Textual session. No real mount or unmount was performed.
 - **CI:** no repository Actions workflow was present in the inspected tree, so no remote CI result is claimed.
 
