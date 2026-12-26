@@ -165,6 +165,14 @@ Each increment is divided into sprints with deliverables and testable acceptance
 - [Full roadmap and milestones](increments/ROADMAP.md)
 - [Current priority: INC-001 — Correctness and reliability](increments/INC-001-correctness.md)
 
+### Running the tests
+
+The regression suite uses Python's standard library and mocks system-command boundaries; it does not mount or unmount real devices:
+
+```bash
+python -m unittest discover -s tests -v
+```
+
 ### Development principles
 
 - Correctness before feature expansion.
