@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "disk_view"
-version = "0.2.1"
-description = "A Textual-based TUI for viewing and mounting disk partitions"
+version = "0.3.0"
+description = "A Textual Linux storage topology and filesystem explorer"
 readme = "README.md"
 requires-python = ">=3.10"
 authors = [
@@ -13,9 +13,8 @@ authors = [
 ]
 
 dependencies = [
-    "textual>=8.2",
-    "diskinfo>=4.1",
-    "pydantic>=2.12",
+    "textual>=8.2,<9",
+    "pydantic>=2.12,<3",
 ]
 
 [project.scripts]

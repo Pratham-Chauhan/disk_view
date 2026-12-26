@@ -1,487 +1,731 @@
-from enum import Enum, auto
-import argparse
-import math
+"""Keyboard-first Linux storage console built on Textual.
+
+The inventory remains read-only. Optional device-health queries and inventory
+refreshes run in worker threads so they do not block navigation.
+"""
 from textual.app import App, ComposeResult
-from textual.reactive import reactive
-from textual.widgets import DataTable, Footer, Header, Static
-from textual.widget import Widget
-from textual.screen import ModalScreen, Screen
-from textual.containers import Vertical, VerticalScroll
-from textual import events
+from textual.containers import Horizontal, Vertical
+from textual.widgets import Footer, Header, Input, Select, Static, Tree
+from rich.text import Text
+import os
 
-from .disk_utils import DeviceManager, BlockDevice, PartitionInfo
+from .disk_utils import DeviceManager
+from .usage_tui import UsageScreen
+from .operation_screens import ConfirmOperationScreen, DiagnosticsScreen
+from .operations import collect_kernel_diagnostics, open_mount_point
 
-PBOX_HEIGHT = 6
-NUMBER_OF_COLS = 3
-# Singleton instance
+# One inventory snapshot is shared by the app and its worker callbacks.
 device_manager = DeviceManager()
 
 
-class InfoScreen(Screen):
-    BINDINGS = [
-        ("escape", "app.pop_screen", "Close"),
-        ("i", "app.pop_screen", "Close"),
-        ("q", "app.pop_screen", "Close"),
-    ]
-
-    def __init__(self):
-        super().__init__()
-        self.info_tb = DataTable(id="info_tb", zebra_stripes=True)
-        self.header_text = Static("", id="info_title")
-
-    def compose(self) -> ComposeResult:
-        with Vertical(id="info_modal"):
-            yield self.header_text
-            yield self.info_tb
-            yield Static("Press ESC or 'i' to close", id="info_footer")
-
-    # def on_mount(self):
-    #     self.update_data()
-
-    def update_data(self, data: PartitionInfo):
-        self.info_tb.clear(columns=True)
-        self.info_tb.add_columns("Key", "Value")
-
-        # data = self.pinfo
-        self.header_text.content = f"[b]Details for {data.name}[/b]"
-        self.info_tb.add_row("Name", data.name)
-        self.info_tb.add_row("Path", data.path)
-        self.info_tb.add_row("Type", data.type)
-
-        if data.label:
-            self.info_tb.add_row("Label", data.label)
-        if data.part_name:
-            self.info_tb.add_row("Partition Name", data.part_name)
-
-        self.info_tb.add_row("UUID", data.uuid)
-        self.info_tb.add_row("Size", data.size_str)
-
-        if data.is_mounted:
-            self.info_tb.add_row("Free Size", data.free_size_str)
-            self.info_tb.add_row("Used Size", data.used_size_str)
-            self.info_tb.add_row("Usage %", f"{data.used_percent:.2f}%")
-            self.info_tb.add_row("Mount Point", data.mount_point)
-        else:
-            self.info_tb.add_row("Mount Point", "[i]Not mounted[/i]")
-
-        self.info_tb.cursor_type = "row"
+class DetailPanel(Static):
+    can_focus = True
 
 
-class PartUsageBar(Widget):
-    free_percent = reactive(1.0)
-
-    def __init__(self, free_percent: float):
-        super().__init__()
-        self.free_percent = free_percent
-
-    def compose(self) -> ComposeResult:
-        yield Static("", id="occupy_space")
-        yield Static("", id="free_space")
-
-    def watch_free_percent(self, value: float) -> None:
-        self.update_bar()
-
-    def on_mount(self) -> None:
-        self.update_bar()
-
-    def update_bar(self) -> None:
-        try:
-            occupy = self.query_one("#occupy_space")
-            free = self.query_one("#free_space")
-
-            occupy.styles.width = f"{(100-self.free_percent)}%"
-            free.styles.width = f"{self.free_percent}%"
-        except Exception as e:
-            print('Error in PartUsageBar:', e)
-            pass
+def format_bytes(value):
+    """Format a byte count without inventing a value for missing measurements."""
+    if value is None:
+        return "Unknown"
+    amount = float(value)
+    for unit in ("B", "KiB", "MiB", "GiB", "TiB", "PiB"):
+        if amount < 1024 or unit == "PiB":
+            return f"{amount:,.1f} {unit}" if unit != "B" else f"{int(amount):,} B"
+        amount /= 1024
+    return f"{amount:,.1f} PiB"
 
 
-class PartBox(Widget):
-    # can_focus = True
-    show_used = reactive(False)
-
-    def __init__(self, pinfo: PartitionInfo, **kwargs):
-        super().__init__(**kwargs)
-        self.pinfo = pinfo
-        # self.small_p = pinfo.size <= (100 * 1024 * 1024)
-
-    def compose(self):
-        with Vertical():
-            display_name = self.pinfo.label or self.pinfo.part_name or ""
-
-            yield Static(f"[b]{display_name}[/b]", id="part_label")
-
-            self.usage_bar = PartUsageBar(self.pinfo.free_percent)
-            yield self.usage_bar
-            yield Static("", id="size_info")
-
-    def on_mount(self):
-        self.border_title = self.pinfo.name  # + f" #{self.id}"
-        self.update_info()
-
-    def set_hidden(self, hidden: bool):
-        if hidden:
-            self.add_class("hidden")
-        else:
-            self.remove_class("hidden")
-
-    def is_navigable(self):
-        return not self.has_class("hidden")
-
-    def update_info(self):
-        size_info_widget = self.query_one("#size_info")
-        if self.pinfo.is_mounted:
-            if self.show_used:
-                size_info_widget.update(
-                    f"{self.pinfo.used_size_str} used of {self.pinfo.size_str} ({self.pinfo.type.upper()})"
-                )
-            else:
-                size_info_widget.update(
-                    f"{self.pinfo.free_size_str} free of {self.pinfo.size_str} ({self.pinfo.type.upper()})"
-                )
-        else:
-            size_info_widget.update(
-                f"{self.pinfo.size_str} ({self.pinfo.type.upper()})"
-            )
-
-        self.usage_bar.free_percent = self.pinfo.free_percent
-
-    def watch_show_used(self, show_used: bool):
-        self.update_info()
-
-
-class BlockDeviceBox(Widget):
-    n_cols = reactive(NUMBER_OF_COLS)
-
-    def __init__(self, info: BlockDevice, b_idx: int, **kwargs):
-        super().__init__(**kwargs)
-        self.block_data = info
-        self.b_idx = b_idx
-        self.partitions = device_manager.get_all_partitions(self.block_data)
-        self.part_len = len(self.partitions)
-
-        self.nav_map = []
-
-    def compose(self) -> ComposeResult:
-        for p_idx, part in enumerate(self.partitions):
-            yield PartBox(part, id=f"p_{self.b_idx}_{p_idx}")
-
-    def on_mount(self):
-        model = self.block_data.model_family or self.block_data.model
-        title_str = f"{model:<40} {self.block_data.size_str:>6}"
-
-        if self.block_data.type in ['NVME', 'SSD']:
-            self.add_class("ssd")
-
-        self.border_title = title_str
-        self.border_subtitle = self.block_data.name
-
-        self.update_navigation_map()
-        self.watch_n_cols()
-
-    def update_navigation_map(self):
-        self.nav_map.clear()
-
-        for p_widget in self.query(PartBox):
-            if p_widget.is_navigable():
-                p_i = int(p_widget.id.split("_")[2])
-                self.nav_map.append(p_i)
-
-        print('nav map {} : {}'.format(self.id, self.nav_map))
-
-    def first_partition(self):
-        if not self.nav_map:
-            print('Error: empty nav map:', self.nav_map)
-            return None
-
-        return self.nav_map[0]
-
-    def get_nav_index(self, p_idx):
-        try:
-            return self.nav_map.index(p_idx)
-        except ValueError:
-            return -1
-    
-    def next_partition(self, curr_p, inc) -> int | None:
-        if not self.nav_map:
-            print('Error: empty nav map:', self.nav_map)
-            return None
-        try:
-            current = self.get_nav_index(curr_p)
-            next_ = self.nav_map[(current + inc) % len(self.nav_map)]
-            return next_
-
-        except ValueError:
-            print('Error: current partition is not navigable:', curr_p)
-            return self.nav_map[0]
-
-    def watch_n_cols(self):
-        ''' Refresh block widget height and number of columns '''
-        self.NUMBER_OF_ROWS = math.ceil(len(self.nav_map) / self.n_cols) if self.n_cols > 0 else 1
-        self.styles.height = self.NUMBER_OF_ROWS * PBOX_HEIGHT + 2
-        self.styles.grid_size_columns = self.n_cols
-
-    def on_resize(self, event: events.Resize):
-        if event.size.width < 80:
-            self.n_cols = 1
-        elif event.size.width < 120:
-            self.n_cols = 2
-        else:
-            self.n_cols = NUMBER_OF_COLS
-
-
-class PartitionFilter(Enum):
-    ALL = auto()
-    HIDE_EXTRA = auto()
-    HIDE_EXTRA_PLUS = auto()
+def _capacity_label(node):
+    return format_bytes(node.size)
 
 
 class DiskTuiApp(App):
+    """A storage overview and topology explorer."""
+
     CSS_PATH = "disk_tui.tcss"
+    TITLE = "Disk View"
+    SUB_TITLE = "Linux storage console"
 
     BINDINGS = [
-        ("j", "move_ud(1)", "Down"),
-        ("k", "move_ud(-1)", "Up"),
-        ("l", "move_lr(1)", "Right"),
-        ("h", "move_lr(-1)", "Left"),
-        ("down", "move_ud(1)", "Down"),
-        ("up", "move_ud(-1)", "Up"),
-        ("right", "move_lr(1)", "Right"),
-        ("left", "move_lr(-1)", "Left"),
-
-        ("i", "show_info", "Info"),
+        ("j", "move_down", "Next node"),
+        ("k", "move_up", "Previous node"),
+        ("h", "collapse_or_parent", "Parent"),
+        ("left", "collapse_or_parent", "Parent"),
+        ("l", "expand_or_child", "Expand"),
+        ("right", "expand_or_child", "Expand"),
+        ("/", "focus_search", "Search"),
+        ("s", "focus_sort", "Sort"),
+        ("H", "check_health", "Device health"),
+        ("u", "usage_analysis", "Filesystem usage"),
+        ("c", "copy_identifier", "Copy identifiers"),
+        ("o", "open_mount_point", "Open mount point"),
+        ("d", "show_diagnostics", "Kernel diagnostics"),
+        ("e", "eject_device", "Safe eject"),
         ("m", "mount_partition", "Mount"),
         ("M", "umount_partition", "Unmount"),
-        ("u", "toggle_usage", "Usage Toggle"),
         ("r", "refresh", "Refresh"),
-        ("p", "toggle_partition_filter", "all/hide<100MB/1GB>"),
+        ("p", "toggle_expand_all", "Expand/collapse all"),
+        ("i", "focus_details", "Details"),
         ("q", "quit", "Quit"),
     ]
 
     def __init__(self):
         super().__init__()
-        self.b_idx = 0  # current selected block
-        self.p_idx = 0  # current selected partition
-        self.ibox = None
-        self.partition_filter = PartitionFilter.ALL
+        self.b_idx = 0  # retained as harmless compatibility state for callers
+        self.p_idx = 0
+        self.selected_node_id = None
+        self.search_query = ""
+        self.sort_mode = "name"
+        self._node_tree = {}
+        self._children = {}
+        self._health_snapshot = {}
+        self._health_request_node = None
 
     def compose(self) -> ComposeResult:
         yield Header()
-        with VerticalScroll(id="main_container"):
-            for b_idx, block in enumerate(device_manager.block_devices):
-                yield BlockDeviceBox(block, b_idx, id=f"block_{b_idx}")
-
+        yield Static("Discovering storage inventory…", id="overview")
+        with Horizontal(id="toolbar"):
+            yield Input(placeholder="Filter by device, path, filesystem, UUID or mount point  (/)", id="search")
+            yield Select(
+                [("Name", "name"), ("Capacity (largest first)", "capacity"),
+                 ("Mount point", "mount"), ("Filesystem", "filesystem"),
+                 ("Health (attention first)", "health")],
+                value="name", allow_blank=False, id="sort",
+            )
+        with Horizontal(id="workspace"):
+            yield Tree("Storage topology", id="topology")
+            with Vertical(id="detail-panel"):
+                yield DetailPanel("Select a storage node to inspect its details.", id="details", markup=False)
+                yield Static("Health is queried on demand. Press H on a physical disk.", id="health")
         yield Footer()
 
     def on_mount(self):
-        next_moves = self.action_move_ud(0)
-        if next_moves:
-            self._navigate_to(*next_moves)
+        if device_manager.last_error:
+            self.notify(
+                f"Storage inventory could not be refreshed: {device_manager.last_error}",
+                title="Inventory error", severity="error",
+            )
+        self._update_overview()
+        self._rebuild_topology()
+        self.query_one("#topology", Tree).focus()
+        if not device_manager.storage_nodes:
+            self.action_refresh()
+
+    def _matches(self, node, query):
+        if not query:
+            return True
+        health_cache = self._health_snapshot
+        values = (
+            node.name, node.path, node.node_type, node.filesystem_type,
+            node.filesystem_label, node.filesystem_uuid, node.signature_uuid,
+            node.partition_label, node.partition_uuid, node.model, node.vendor,
+            node.transport, " ".join(node.mount_points),
+            health_cache[node.id].status if node.id in health_cache else "not queried",
+        )
+        haystack = " ".join(str(value or "") for value in values).casefold()
+        return query in haystack
+
+    def _build_relationships(self):
+        nodes = device_manager.storage_nodes
+        self._health_snapshot = device_manager.health_cache
+        children = {identity: [] for identity in nodes}
+        for identity, node in nodes.items():
+            for child_id in node.children:
+                if child_id in nodes and child_id != identity and child_id not in children[identity]:
+                    children[identity].append(child_id)
+            if node.parent_id in nodes and identity not in children[node.parent_id]:
+                children[node.parent_id].append(identity)
+        self._children = children
+        self._node_tree = nodes
+
+    def _sort_key(self, identity):
+        node = self._node_tree[identity]
+        if self.sort_mode == "capacity":
+            return (-node.size, node.name.casefold())
+        if self.sort_mode == "mount":
+            return ((min(node.mount_points).casefold() if node.mount_points else "~"),
+                    node.name.casefold())
+        if self.sort_mode == "filesystem":
+            return ((node.filesystem_type or "~").casefold(), node.name.casefold())
+        if self.sort_mode == "health":
+            health = self._health_snapshot.get(identity)
+            status = health.status if health else "not-queried"
+            rank = {"warning": 0, "unknown": 1, "unavailable": 2,
+                    "not-queried": 3, "healthy": 4}
+            return (rank.get(status, 2), node.name.casefold())
+        return node.name.casefold()
+
+    def _visible_node_ids(self, query):
+        nodes = self._node_tree
+        if not query:
+            return set(nodes)
+        visible = {identity for identity, node in nodes.items() if self._matches(node, query)}
+        # Keep ancestors visible so a matching descendant remains in context.
+        for identity in tuple(visible):
+            parent = nodes[identity].parent_id
+            seen = set()
+            while parent in nodes and parent not in seen:
+                seen.add(parent)
+                visible.add(parent)
+                parent = nodes[parent].parent_id
+        return visible
+
+    def _node_label(self, node):
+        mounted = "  [mounted]" if node.mount_points else ""
+        fs = f"  {node.filesystem_type}" if node.filesystem_type != "unknown" else ""
+        usage = (f"  {node.filesystem_use_percent:.0f}% used"
+                 if node.filesystem_use_percent is not None else "")
+        health = self._health_snapshot.get(node.id)
+        health_label = f"  [health: {health.status}]" if health else ""
+        return Text(
+            f"{node.name}  {node.node_type}{fs}  {_capacity_label(node)}"
+            f"{usage}{mounted}{health_label}"
+        )
+
+    def _rebuild_topology(self, preferred_id=None):
+        tree = self.query_one("#topology", Tree)
+        tree.auto_expand = False
+        if preferred_id is None:
+            preferred_id = self.selected_node_id
+        self._build_relationships()
+        nodes = self._node_tree
+        tree.clear()
+        tree.root.label = Text(f"Storage topology · {len(nodes)} nodes")
+        tree.root.expand()
+        if not nodes:
+            tree.root.add_leaf("No block devices detected", data=None)
+            self.selected_node_id = None
+            self._show_empty_details()
+            return
+
+        query = self.search_query.casefold().strip()
+        visible = self._visible_node_ids(query)
+        roots = [identity for identity, node in nodes.items()
+                 if node.parent_id not in nodes or node.parent_id == identity]
+        # Any cyclic or otherwise disconnected nodes are attached once below.
+        roots.sort(key=self._sort_key)
+        visited = set()
+
+        def add_branch(parent, identity, depth=0):
+            if identity in visited or identity not in visible:
+                return None
+            visited.add(identity)
+            node = nodes[identity]
+            children = [child for child in self._children.get(identity, []) if child in visible]
+            branch = parent.add(
+                self._node_label(node), data=identity,
+                expand=(depth == 0 or bool(query)),
+            ) if children else parent.add_leaf(self._node_label(node), data=identity)
+            for child in sorted(children, key=self._sort_key):
+                add_branch(branch, child, depth + 1)
+            return branch
+
+        for identity in roots:
+            add_branch(tree.root, identity)
+        for identity in sorted(visible - visited, key=self._sort_key):
+            add_branch(tree.root, identity)
+
+        target = preferred_id if preferred_id in visible else None
+        if target is None:
+            visible_roots = [
+                identity for identity in visible
+                if nodes[identity].parent_id not in visible
+            ]
+            candidates = visible_roots or list(visible)
+            target = sorted(candidates, key=self._sort_key)[0] if candidates else None
+        if target is not None:
+            # Expand the path to the selected node before moving the cursor.
+            ancestor = nodes[target].parent_id
+            seen = set()
+            while ancestor in nodes and ancestor not in seen:
+                seen.add(ancestor)
+                try:
+                    tree.get_node_by_id(self._tree_node_ids[ancestor]).expand()
+                except (AttributeError, KeyError, ValueError):
+                    pass
+                ancestor = nodes[ancestor].parent_id
+            try:
+                self.selected_node_id = target
+                self._show_node_details(target)
+                self.call_after_refresh(self._focus_tree_node, target)
+            except (AttributeError, KeyError, ValueError):
+                self.selected_node_id = None
+                self._show_empty_details()
         else:
-            print('Initial selection not possible')
+            self.selected_node_id = None
+            self._show_empty_details()
+
+    def _focus_tree_node(self, identity):
+        if identity != self.selected_node_id:
+            return
+        try:
+            tree = self.query_one("#topology", Tree)
+            tree_node = tree.get_node_by_id(self._tree_node_ids[identity])
+            tree.move_cursor(tree_node)
+        except (AttributeError, KeyError, ValueError):
+            return
 
     @property
-    def current_selected(self) -> PartBox:
-        """Returns the currently selected PartBox widget based on b_idx and p_idx."""
-        return self.query_one(f"#p_{self.b_idx}_{self.p_idx}", PartBox)
+    def _tree_node_ids(self):
+        """Map stable inventory IDs to the current Textual tree's internal IDs."""
+        tree = self.query_one("#topology", Tree)
+        result = {}
+        def visit(parent):
+            for child in parent.children:
+                if child.data is not None:
+                    result[child.data] = child.id
+                visit(child)
+        visit(tree.root)
+        return result
 
-    def part_exist(self, b_idx: int, p_idx: int) -> bool:
-        return self.query_one_optional(f"#p_{b_idx}_{p_idx}", PartBox)
+    def _update_overview(self):
+        nodes = device_manager.storage_nodes
+        roots = [nodes[key] for key in device_manager.roots if key in nodes]
+        mounts = device_manager.mounts
+        health = device_manager.health_cache
+        largest = max(roots, key=lambda node: node.size, default=None)
+        largest_label = (
+            f"LARGEST ROOT NODE  {largest.name} {format_bytes(largest.size)}"
+            if largest else "LARGEST ROOT NODE  Unknown"
+        )
+        warnings = sum(1 for item in health.values() if item.status == "warning")
+        text = (
+            f"DEVICES  {len(roots)}     "
+            f"STORAGE LAYERS  {len(nodes)}     "
+            f"MOUNT INSTANCES  {len(mounts)}     "
+            f"{largest_label}     "
+            f"HEALTH WARNINGS  {warnings}"
+        )
+        self.query_one("#overview", Static).update(text)
 
-    def action_move_lr(self, dir_):
-        """Move selection Left/Right within the current block device."""
-        target_block = self.query_one(f"#block_{self.b_idx}", BlockDeviceBox)
-        # look at navigation map and give next non-hidden partition
-        new_index = target_block.next_partition(self.p_idx, dir_)
-        print('New index is', new_index)
+    def _show_empty_details(self):
+        self.query_one("#details", Static).update(
+            "No storage node is selected.\n\n"
+            "The inventory may be empty, or the current filter has no matches. "
+            "Clear the search field or refresh the inventory."
+        )
+        self.query_one("#health", Static).update(
+            "DEVICE HEALTH\nNot queried. Select a physical disk and press H."
+        )
 
-        if new_index is None:
-            print('Next move not possible - left/right')
-
-        else:
-            self._navigate_to(self.b_idx, new_index)
-            if self.ibox:  # update info box as well
-                self.ibox.update_data(self.current_selected.pinfo)
-
-    def action_move_ud(self, dir_):
-        """Move selection Up/Down between block devices."""
-        n_blocks = len(device_manager.block_devices)
-        new_b_idx = (self.b_idx + dir_) % n_blocks
-
-        # current_block = self.query_one(f"#block_{self.b_idx}", BlockDeviceBox)
-        # new_index = current_block.get_nav_index(self.p_idx)
-
-        target_block = self.query_one(f"#block_{new_b_idx}", BlockDeviceBox)
-        new_p_idx = target_block.first_partition()
-        
-        # try:
-        #     new_p_idx = target_block.nav_map[new_index]
-        # except: 
-        #     new_p_idx = target_block.nav_map[-1]
-
-        if new_p_idx is None:
-            print('Next move not possible - up/down')
-        else:
-            self._navigate_to(new_b_idx, new_p_idx)
-            target_block.scroll_visible() # focus blockdevice widget
-
-            if self.ibox:  # update info box as well
-                self.ibox.update_data(self.current_selected.pinfo)
-
-    # def _checking_next_move(self, x: int, y: int, dir_: str = 'lr') -> tuple[int, int] | None:
-    #     print(f"Navigate to {x}, {y}")
-
-    #     # Update block index with wrapping
-    #     n_blocks = len(device_manager.block_devices)
-    #     new_b_idx = x % n_blocks
-
-    #     # Get number of partitions in target block to wrap partition index
-    #     target_block = self.query_one(f"#block_{new_b_idx}", BlockDeviceBox)
-    #     n_parts = target_block.part_len
-
-    #     if n_parts > 0:
-    #         if dir_ == 'ud':
-    #             new_p_idx = y
-    #         elif dir_ == 'lr':
-    #             new_p_idx = y % n_parts
-
-    #         if self.part_exist(new_b_idx, new_p_idx):
-    #             return (new_b_idx, new_p_idx)
-    #         else:  # go to last possible partition
-    #             return (new_b_idx, n_parts-1)
-
-        # else:
-        #     return False
-
-    def _navigate_to(self, new_b_idx: int, new_p_idx: int) -> None:
-
-        self.current_selected.remove_class("selected")
-
-        self.b_idx = new_b_idx
-        self.p_idx = new_p_idx
-
-        target = self.current_selected
-        target.add_class("selected")
-        target.scroll_visible() # focus selected
-
-        # print(target.pinfo.name, target.pinfo.free_percent, target.pinfo.mount_point)
-
-    def refresh_partition_visibility(self):
-
-        for part in self.query(PartBox):
-            if self.partition_filter == PartitionFilter.ALL:
-                part.set_hidden(False)
-
-            elif self.partition_filter == PartitionFilter.HIDE_EXTRA:
-                condition = part.pinfo.size < (200 * 1024 * 1024)  # 100MB
-                part.set_hidden(condition)
-
-            elif self.partition_filter == PartitionFilter.HIDE_EXTRA_PLUS:
-                condition = part.pinfo.size <= (1024 * 1024 * 1024)  # 1GB
-                part.set_hidden(condition)
-
-    # ── actions ──────────────────────────────────────────────
-
-    def action_toggle_partition_filter(self):
-        modes = list(PartitionFilter)
-        next_mode = modes[(modes.index(self.partition_filter) + 1) % len(modes)]
-
-        self.partition_filter = next_mode
-        self.refresh_partition_visibility()
-
-        for _ in self.query(BlockDeviceBox):
-            _.update_navigation_map()
-            _.watch_n_cols()
-
-    # def action_move_lr(self, dir_: int) -> None:
-    #     """Move selection Left/Right within the current block device."""
-
-    #     next_moves = self._checking_next_move(self.b_idx, self.p_idx + dir_, "lr")
-    #     if next_moves:
-    #         self._navigate_to(*next_moves)
-
-    #         if self.ibox: # update info box as well
-    #             self.ibox.update_data(self.current_selected.pinfo)
-    #     else:
-    #         print('Next move not possible')
-
-    # def action_move_ud(self, dir_: int) -> None:
-    #     """Move selection Up/Down between block devices."""
-
-    #     next_moves =  self._checking_next_move(self.b_idx + dir_, self.p_idx, "ud")
-    #     if next_moves:
-    #         self._navigate_to(*next_moves)
-
-    #         # update info box as well
-    #         if self.ibox:
-    #             self.ibox.update_data(self.current_selected.pinfo)
-    #     else:
-    #         print('Next move not possible - up/down')
-
-    # Mount Partition
-
-    def action_mount_partition(self):
-        """Attempts to mount the currently selected partition."""
-        part_box = self.current_selected
-        if not part_box:
+    def _show_node_details(self, identity):
+        node = device_manager.storage_nodes.get(identity)
+        if node is None:
+            self._show_empty_details()
             return
+        parent = device_manager.storage_nodes.get(node.parent_id) if node.parent_id else None
+        children = [device_manager.storage_nodes[item].name
+                    for item in self._children.get(identity, [])
+                    if item in device_manager.storage_nodes]
+        capacity = format_bytes(node.size)
+        capacity_warning = ""
+        total, used, available = (
+            node.filesystem_size, node.filesystem_used, node.filesystem_available
+        )
+        if total is not None and total < 0:
+            capacity_warning = "Filesystem total capacity is negative."
+        elif used is not None and used < 0:
+            capacity_warning = "Filesystem used capacity is negative."
+        elif total is not None and used is not None and used > total:
+            capacity_warning = "Filesystem used capacity exceeds total capacity."
+        elif node.filesystem_use_percent is not None and not 0 <= node.filesystem_use_percent <= 100:
+            capacity_warning = "Reported filesystem utilisation is outside the 0–100% range."
+        elif available is not None and (
+            available < 0 or (total is not None and available > total)
+            or (total is not None and used is not None and available > total - used)
+        ):
+            capacity_warning = "Filesystem available capacity is inconsistent with total/used capacity."
+        utilisation = node.filesystem_use_percent
+        if capacity_warning or (utilisation is not None and not 0 <= utilisation <= 100):
+            utilisation = None
+        lines = [
+            f"{node.name}  ·  {node.node_type.upper()}",
+            f"PATH                 {node.path or 'Unknown'}",
+            f"BLOCK CAPACITY      {capacity}",
+            f"DEVICE CLASS        {node.transport or node.node_type or 'Unknown'}",
+            f"MODEL               {' '.join(x for x in (node.vendor, node.model) if x) or 'Unknown'}",
+            f"READ ONLY           {'Yes' if node.read_only else 'No' if node.read_only is False else 'Unknown'}",
+            f"ROTATIONAL          {'Yes' if node.rotational else 'No' if node.rotational is False else 'Unknown'}",
+            f"REMOVABLE           {'Yes' if node.removable else 'No' if node.removable is False else 'Unknown'}",
+            "",
+            "FILESYSTEM",
+            f"TYPE                {node.filesystem_type or 'Unknown'}",
+            f"VERSION             {node.filesystem_version or 'Unknown'}",
+            f"LABEL               {node.filesystem_label or node.partition_label or 'Unknown'}",
+            f"FILESYSTEM UUID     {node.filesystem_uuid or 'Unknown'}",
+            f"CONTENT SIGNATURE   {node.signature_uuid or 'None'}",
+            f"FILESYSTEM CAPACITY {format_bytes(node.filesystem_size)}",
+            f"FILESYSTEM USED     {format_bytes(node.filesystem_used)}",
+            f"AVAILABLE TO USER   {format_bytes(node.filesystem_available)}",
+            f"UTILISATION         {f'{utilisation:.1f}%' if node.filesystem_use_percent is not None else 'Unknown'}",
+            f"CAPACITY VALIDATION {capacity_warning or 'Consistent / not reported'}",
+            f"MOUNT STATE         {'Mounted' if node.mount_points else 'Not mounted / unknown'}",
+            f"MOUNT TARGETS       {', '.join(node.mount_points) or 'None observed'}",
+            "",
+            "TOPOLOGY",
+            f"PARENT              {parent.name if parent else node.parent_name or 'Top-level / unknown'}",
+            f"CHILDREN            {', '.join(children) or 'None'}",
+            f"BACKING DEVICES     {', '.join(node.backing_devices) or 'None reported'}",
+            f"HOLDERS             {', '.join(node.holders) or 'None reported'}",
+            f"IDENTITY            {node.id}",
+            f"MAJOR:MINOR         {node.major_minor or 'Unknown'}",
+        ]
+        self.query_one("#details", Static).update("\n".join(lines))
+        health = device_manager.health_cache.get(identity)
+        self._show_health(health, node)
 
-        success, message = device_manager.mount_partition(part_box.pinfo)
-        if success:
-            part_box.update_info()
-            if self.ibox:
-                self.ibox.update_data(part_box.pinfo)
-            self.notify(message=f"Mounted {part_box.pinfo.name}")
-        else:
-            self.notify(message=message, title=f"Failed to mount {part_box.pinfo.name}", severity="error")
-
-    # Unmount Partition
-    def action_umount_partition(self):
-        """Attempts to unmount the currently selected partition."""
-        part_box = self.current_selected
-        if not part_box:
+    def _show_health(self, health, node):
+        panel = self.query_one("#health", Static)
+        panel.remove_class("warning", "unknown")
+        if health is None:
+            panel.add_class("unknown")
+            panel.update(
+                "DEVICE HEALTH  ·  NOT QUERIED\n"
+                "Press H on a physical disk to request optional SMART / NVMe telemetry.\n"
+                "Health is independent of filesystem utilisation."
+            )
             return
+        if health.status == "warning":
+            panel.add_class("warning")
+        elif health.status != "healthy":
+            panel.add_class("unknown")
+        lines = [
+            f"DEVICE HEALTH  ·  {health.status.upper()}",
+            f"Source: {health.source}  |  Device: {health.path}",
+        ]
+        if health.error:
+            lines.append(f"Unavailable: {health.error}")
+        for metric in health.metrics:
+            suffix = f" {metric.unit}" if metric.unit else ""
+            lines.append(f"{metric.name}: {metric.value}{suffix}")
+        panel.update("\n".join(lines))
 
-        success, message = device_manager.umount_partition(part_box.pinfo)
-        if success:
-            part_box.update_info()
-            if self.ibox:
-                self.ibox.update_data(part_box.pinfo)
+    def on_tree_node_highlighted(self, event: Tree.NodeHighlighted):
+        if event.node.data in device_manager.storage_nodes:
+            self.selected_node_id = event.node.data
+            self._show_node_details(self.selected_node_id)
 
-            self.notify(f"Unmounted {part_box.pinfo.name}")
+    def on_input_changed(self, event: Input.Changed):
+        if event.input.id == "search":
+            self.search_query = event.value
+            self._rebuild_topology(self.selected_node_id)
+
+    def on_select_changed(self, event: Select.Changed):
+        if event.select.id == "sort" and event.value is not Select.BLANK:
+            self.sort_mode = str(event.value)
+            self._rebuild_topology(self.selected_node_id)
+
+    def on_resize(self, event):
+        workspace = self.query_one("#workspace", Horizontal)
+        tree = self.query_one("#topology", Tree)
+        details = self.query_one("#detail-panel", Vertical)
+        toolbar = self.query_one("#toolbar", Horizontal)
+        search = self.query_one("#search", Input)
+        sort = self.query_one("#sort", Select)
+        overview = self.query_one("#overview", Static)
+        if event.size.width < 60:
+            toolbar.styles.layout = "vertical"
+            toolbar.styles.height = 5
+            search.styles.width = "100%"
+            sort.styles.width = "100%"
+            overview.styles.height = 4
         else:
-            self.notify(message, title=f"Failed to unmount {part_box.pinfo.name}", severity="error")
+            toolbar.styles.layout = "horizontal"
+            toolbar.styles.height = 3
+            search.styles.width = "1fr"
+            sort.styles.width = 32
+            overview.styles.height = 3
+        if event.size.width < 100:
+            workspace.styles.layout = "vertical"
+            tree.styles.width = "100%"
+            tree.styles.height = "1fr"
+            details.styles.width = "100%"
+            details.styles.height = "1fr"
+        else:
+            workspace.styles.layout = "horizontal"
+            tree.styles.width = "42%"
+            tree.styles.height = "1fr"
+            details.styles.width = "58%"
+            details.styles.height = "1fr"
+
+    def action_move_down(self):
+        self.query_one("#topology", Tree).action_cursor_down()
+
+    def action_move_up(self):
+        self.query_one("#topology", Tree).action_cursor_up()
+
+    def action_collapse_or_parent(self):
+        tree = self.query_one("#topology", Tree)
+        node = tree.cursor_node
+        if node and node.children and node.is_expanded:
+            node.collapse()
+        elif node and node.parent and not node.parent.is_root:
+            tree.move_cursor(node.parent)
+
+    def action_expand_or_child(self):
+        tree = self.query_one("#topology", Tree)
+        node = tree.cursor_node
+        if node and node.children:
+            if node.is_collapsed:
+                node.expand()
+            else:
+                tree.action_cursor_down()
+
+    def action_select_node(self):
+        self.query_one("#topology", Tree).action_select_cursor()
+
+    def action_toggle_node(self):
+        self.query_one("#topology", Tree).action_toggle_node()
+
+    def action_toggle_expand_all(self):
+        tree = self.query_one("#topology", Tree)
+        if any(node.is_collapsed for node in tree.root.children):
+            tree.root.expand_all()
+        else:
+            tree.root.collapse_all()
+
+    def action_focus_search(self):
+        self.query_one("#search", Input).focus()
+
+    def action_focus_sort(self):
+        self.query_one("#sort", Select).focus()
+
+    def action_focus_details(self):
+        self.query_one("#details", DetailPanel).focus()
 
     def action_show_info(self):
-        """Opens the detailed information modal for the selected partition."""
-        part_box = self.current_selected
-        if part_box:
-            self.ibox = InfoScreen()
-            self.ibox.update_data(part_box.pinfo)
+        self.action_focus_details()
 
-            self.push_screen(self.ibox)
+    def _selected_partition(self):
+        identity = self.selected_node_id
+        node = device_manager.storage_nodes.get(identity) if identity else None
+        if node is None:
+            return None
+        for partitions in device_manager.partitions.values():
+            for partition in partitions:
+                if partition.node_id == identity or partition.path == node.path:
+                    return partition
+        return None
 
-    def action_toggle_usage(self):
-        all_part_boxes = self.query(PartBox)
-        if not all_part_boxes:
+    def action_mount_partition(self):
+        partition = self._selected_partition()
+        if partition is None:
+            self.notify("Select a filesystem-bearing storage node first.", severity="warning")
             return
-        target_state = not all_part_boxes[0].show_used
-        for pbox in all_part_boxes:
-            pbox.show_used = target_state
+        target = os.path.join("/mnt", partition.uuid or partition.name)
+        details = (
+            f"Device: {partition.path}\nFilesystem: {partition.type}\n"
+            f"Proposed mount target: {target}\n\n"
+            "This changes the system mount table and may require polkit/sudo authorisation. "
+            "No formatting or filesystem modification will be performed."
+        )
+        self.push_screen(
+            ConfirmOperationScreen("Confirm filesystem mount", details, "Mount"),
+            lambda confirmed: self._run_storage_operation("mount", partition) if confirmed else None,
+        )
+
+    def action_umount_partition(self):
+        partition = self._selected_partition()
+        if partition is None:
+            self.notify("Select a filesystem-bearing storage node first.", severity="warning")
+            return
+        targets = list(partition.mount_points) or ([partition.mount_point] if partition.mount_point else [])
+        if not targets:
+            self.notify("The selected filesystem is not mounted.", severity="warning")
+            return
+        details = (
+            f"Device: {partition.path}\nMount targets to unmount:\n"
+            + "\n".join(f"  • {target}" for target in targets)
+            + "\n\nApplications using these filesystems may receive I/O errors. "
+              "Unmount is not forced; busy targets will be reported."
+        )
+        self.push_screen(
+            ConfirmOperationScreen("Confirm filesystem unmount", details, "Unmount"),
+            lambda confirmed: self._run_storage_operation("unmount", partition) if confirmed else None,
+        )
+
+    def _run_storage_operation(self, operation, partition):
+        self.notify(f"{operation.title()} requested for {partition.path}…")
+        def work():
+            result = (device_manager.mount_partition(partition) if operation == "mount"
+                      else device_manager.umount_partition(partition))
+            self.call_from_thread(self._complete_storage_operation, operation, partition.path, result)
+        self.run_worker(work, name=f"storage-{operation}", group="storage-operation",
+                        exclusive=True, thread=True, exit_on_error=False)
+
+    def _complete_storage_operation(self, operation, path, result):
+        success, message = result
+        if success:
+            self.notify(message or f"{operation.title()} completed and verified for {path}.")
+        else:
+            self.notify(message, title=f"{operation.title()} not verified", severity="error")
+        self._update_overview()
+        self._rebuild_topology(self.selected_node_id)
+
+    def action_copy_identifier(self):
+        node = device_manager.storage_nodes.get(self.selected_node_id)
+        if node is None:
+            self.notify("Select a storage node first.", severity="warning")
+            return
+        values = [f"Device: {node.path or node.name}"]
+        if node.filesystem_uuid:
+            values.append(f"Filesystem UUID: {node.filesystem_uuid}")
+        if node.partition_uuid:
+            values.append(f"PARTUUID: {node.partition_uuid}")
+        if node.signature_uuid and node.signature_uuid not in {node.filesystem_uuid, node.partition_uuid}:
+            values.append(f"Signature UUID: {node.signature_uuid}")
+        self.copy_to_clipboard("\n".join(values))
+        self.notify("Selected device identifiers copied to the terminal clipboard.")
+
+    def action_open_mount_point(self):
+        node = device_manager.storage_nodes.get(self.selected_node_id)
+        if node is None or not node.mount_points:
+            self.notify("Select a mounted filesystem node first.", severity="warning")
+            return
+        target = sorted(node.mount_points, key=lambda value: (value.count("/"), value))[0]
+        def work():
+            result = open_mount_point(target)
+            self.call_from_thread(self._complete_open_mount_point, target, result)
+        self.run_worker(work, name="open-mount-point", group="storage-convenience",
+                        exclusive=True, thread=True, exit_on_error=False)
+
+    def _complete_open_mount_point(self, target, result):
+        success, message = result
+        if success:
+            self.notify(f"Opened mount point: {target}")
+        else:
+            self.notify(message, title="Open mount point", severity="error")
+
+    def action_show_diagnostics(self):
+        self.notify("Collecting recent kernel warnings and errors…")
+        def work():
+            content, source = collect_kernel_diagnostics()
+            self.call_from_thread(self._show_diagnostics, content, source)
+        self.run_worker(work, name="kernel-diagnostics", group="storage-convenience",
+                        exclusive=True, thread=True, exit_on_error=False)
+
+    def _show_diagnostics(self, content, source):
+        self.push_screen(DiagnosticsScreen(f"KERNEL DIAGNOSTICS · {source}", content))
+
+    def action_eject_device(self):
+        identity = self.selected_node_id
+        node = device_manager.storage_nodes.get(identity) if identity else None
+        if node is None or node.node_type.lower() != "disk":
+            self.notify("Select a physical disk before requesting safe eject.", severity="warning")
+            return
+        if node.removable is not True and (node.transport or "").casefold() != "usb":
+            self.notify("Safe eject is available only for disks identified as removable or USB.",
+                        severity="warning")
+            return
+        details = (
+            f"Device: {node.path}\nModel: {node.vendor} {node.model}\n"
+            f"Transport: {node.transport or 'unknown'}\n\n"
+            "The device will be asked to power off. All descendant filesystems must be unmounted. "
+            "This action disconnects the device from the running system."
+        )
+        self.push_screen(
+            ConfirmOperationScreen("Confirm device power-off", details, "Power off"),
+            lambda confirmed: self._run_eject(identity, node.path) if confirmed else None,
+        )
+
+    def _run_eject(self, identity, path):
+        self.notify(f"Requesting safe power-off for {path}…")
+        def work():
+            result = device_manager.eject_device(identity)
+            self.call_from_thread(self._complete_eject, path, result)
+        self.run_worker(work, name="storage-eject", group="storage-operation",
+                        exclusive=True, thread=True, exit_on_error=False)
+
+    def _complete_eject(self, path, result):
+        success, message = result
+        if success:
+            self.notify(f"Device powered off and removal verified: {path}.")
+        else:
+            self.notify(message, title="Device power-off not verified", severity="error")
+        self._update_overview()
+        self._rebuild_topology(self.selected_node_id)
+
+    def action_check_health(self):
+        identity = self.selected_node_id
+        node = device_manager.storage_nodes.get(identity) if identity else None
+        if node is None:
+            self.notify("Select a physical disk before requesting health telemetry.", severity="warning")
+            return
+        if node.node_type.lower() != "disk":
+            self.notify("Health telemetry is queried on physical disk nodes, not partitions or mapper layers.", severity="warning")
+            return
+        self._health_request_node = identity
+        self.query_one("#health", Static).update(
+            f"DEVICE HEALTH  ·  QUERYING {node.path}\n"
+            "Optional SMART / NVMe command running in the background…"
+        )
+        def work():
+            try:
+                health = device_manager.request_health(identity).result(timeout=12)
+            except Exception as error:
+                self.call_from_thread(self._complete_health, identity, None, str(error))
+                return
+            self.call_from_thread(self._complete_health, identity, health, "")
+        self.run_worker(work, name="device-health", group="device-health",
+                        exclusive=True, thread=True, exit_on_error=False)
+
+    def _complete_health(self, identity, health, error):
+        if error:
+            self.notify(f"Health query failed: {error}", title="Device health", severity="error")
+        self._update_overview()
+        self._rebuild_topology(identity)
+        if identity == self.selected_node_id:
+            node = device_manager.storage_nodes.get(identity)
+            if node:
+                self._show_health(health, node)
 
     def action_refresh(self):
-        device_manager.refresh()
-        print("Refreshed")
-        self.refresh(recompose=True)
+        selected = self.selected_node_id
+        self.notify("Refreshing storage inventory…")
+        self.query_one("#overview", Static).update("REFRESHING STORAGE INVENTORY…")
+        def work():
+            success = device_manager.refresh()
+            self.call_from_thread(self._complete_inventory_refresh, success, selected)
+        self.run_worker(work, name="inventory-refresh", group="inventory",
+                        exclusive=True, thread=True, exit_on_error=False)
+
+    def _complete_inventory_refresh(self, success, selected_id):
+        if not success:
+            self._update_overview()
+            self.notify(
+                f"Inventory refresh failed; retaining the last known snapshot: {device_manager.last_error}",
+                title="Refresh failed", severity="error",
+            )
+            return
+        self._update_overview()
+        self._rebuild_topology(selected_id)
+        self.notify("Storage inventory refreshed.")
+
+    def action_usage_analysis(self):
+        """Open a read-only usage scan rooted at a selected mounted filesystem."""
+        node = device_manager.storage_nodes.get(self.selected_node_id)
+        if node is None or not node.mount_points:
+            self.notify(
+                "Select a mounted filesystem node before opening usage analysis.",
+                title="Filesystem usage", severity="warning",
+            )
+            return
+        # Multiple mount instances may exist; use the first observed target and
+        # let the scanner enforce every nested mount boundary below that root.
+        mount_path = sorted(node.mount_points, key=lambda value: (value.count("/"), value))[0]
+        if not os.path.isdir(mount_path):
+            self.notify(
+                f"Mount target is no longer accessible: {mount_path}",
+                title="Filesystem usage", severity="error",
+            )
+            return
+        self.push_screen(UsageScreen(mount_path))
 
     def action_quit(self):
         self.exit()
 
 
-def main():             
-    device_manager.refresh()
-    app = DiskTuiApp()
-    app.run()
+def main():
+    DiskTuiApp().run()
 
 
 if __name__ == "__main__":
