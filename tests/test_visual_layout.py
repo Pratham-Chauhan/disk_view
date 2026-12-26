@@ -66,6 +66,13 @@ class VisualDiskLayoutTests(unittest.IsolatedAsyncioTestCase):
     async def test_invalid_capacity_does_not_produce_a_usage_bar(self):
         node = self.manager._storage_nodes["part:8:1"]
         node.filesystem_used = 1_500_000
+        self.assertIsNone(disk_tui.validated_usage_percent(node))
+        node.filesystem_used = 650_000
+        node.filesystem_available = 500_000
+        self.assertIsNone(disk_tui.validated_usage_percent(node))
+        node.filesystem_available = 350_000
+        self.assertEqual(disk_tui.validated_usage_percent(node), 65.0)
+        node.filesystem_used = 1_500_000
         app = disk_tui.DiskTuiApp()
         async with app.run_test() as pilot:
             await pilot.pause()
