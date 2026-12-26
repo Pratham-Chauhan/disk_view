@@ -7,6 +7,8 @@ from textual.app import App, ComposeResult
 from textual.containers import Horizontal, Vertical
 from textual.widgets import Footer, Header, Input, Select, Static, Tree
 from rich.text import Text
+from rich.panel import Panel
+from rich.columns import Columns
 import os
 
 from .disk_utils import DeviceManager
@@ -46,6 +48,7 @@ class DiskTuiApp(App):
     SUB_TITLE = "Linux storage console"
 
     BINDINGS = [
+        ("v", "toggle_view", "Visual / topology"),
         ("j", "move_down", "Next node"),
         ("k", "move_up", "Previous node"),
         ("h", "collapse_or_parent", "Parent"),
@@ -79,6 +82,8 @@ class DiskTuiApp(App):
         self._children = {}
         self._health_snapshot = {}
         self._health_request_node = None
+        self.view_mode = "visual"
+        self._visual_node_ids = []
 
     def compose(self) -> ComposeResult:
         yield Header()
@@ -92,6 +97,7 @@ class DiskTuiApp(App):
                 value="name", allow_blank=False, id="sort",
             )
         with Horizontal(id="workspace"):
+            yield Static("", id="visual")
             yield Tree("Storage topology", id="topology")
             with Vertical(id="detail-panel"):
                 yield DetailPanel("Select a storage node to inspect its details.", id="details", markup=False)
@@ -106,7 +112,7 @@ class DiskTuiApp(App):
             )
         self._update_overview()
         self._rebuild_topology()
-        self.query_one("#topology", Tree).focus()
+        self._sync_view_visibility()
         if not device_manager.storage_nodes:
             self.action_refresh()
 
@@ -195,6 +201,7 @@ class DiskTuiApp(App):
             tree.root.add_leaf("No block devices detected", data=None)
             self.selected_node_id = None
             self._show_empty_details()
+            self._render_visual_overview()
             return
 
         query = self.search_query.casefold().strip()
@@ -253,6 +260,96 @@ class DiskTuiApp(App):
         else:
             self.selected_node_id = None
             self._show_empty_details()
+
+
+    def _render_visual_overview(self):
+        """Render each physical disk as a panel of validated partition usage cards."""
+        nodes = device_manager.storage_nodes
+        panels = []
+        visual_ids = []
+        roots = [nodes[key] for key in device_manager.roots if key in nodes]
+        for disk in sorted(roots, key=lambda item: item.name.casefold()):
+            cards = []
+            pending = list(self._children.get(disk.id, []))
+            seen = {disk.id}
+            while pending:
+                identity = pending.pop(0)
+                if identity in seen or identity not in nodes:
+                    continue
+                seen.add(identity)
+                node = nodes[identity]
+                children = self._children.get(identity, [])
+                if node.is_partition or node.filesystem_type != "unknown" or not children:
+                    visual_ids.append(identity)
+                    label = node.filesystem_label or node.partition_label or node.name
+                    detail = Text()
+                    detail.append(f"{label}  ", style="bold")
+                    detail.append(f"{node.path or node.name}  ", style="cyan")
+                    capacity = node.filesystem_size if node.filesystem_size is not None else node.size
+                    detail.append(format_bytes(capacity))
+                    detail.append(f"  {node.filesystem_type.upper()}", style="dim")
+                    detail.append("\n")
+                    percent = node.filesystem_use_percent
+                    valid = (percent is not None and 0 <= percent <= 100
+                             and node.filesystem_size is not None and node.filesystem_size > 0
+                             and node.filesystem_used is not None
+                             and 0 <= node.filesystem_used <= node.filesystem_size)
+                    if valid:
+                        filled = round(percent / 100 * 24)
+                        detail.append("  ")
+                        detail.append("█" * filled, style="bright_blue")
+                        detail.append("░" * (24 - filled), style="grey50")
+                        detail.append(f"  {percent:.1f}% used", style="bold")
+                    else:
+                        detail.append("  Capacity utilisation unavailable / not validated", style="yellow")
+                    detail.append("\n")
+                    detail.append("  " + (", ".join(node.mount_points) if node.mount_points else "Not mounted"),
+                                  style="green" if node.mount_points else "dim")
+                    if node.backing_devices or node.holders:
+                        detail.append("\n  Layer links: " + ", ".join(node.backing_devices + node.holders), style="dim")
+                    cards.append(Panel(detail, title=node.node_type.upper(),
+                                       border_style="bright_blue" if identity == self.selected_node_id else "grey50",
+                                       padding=(0, 1)))
+                pending.extend(children)
+            if not cards:
+                cards = [Panel(Text("No child partitions or filesystem layers reported.", style="dim"))]
+            title = f"{disk.vendor} {disk.model}".strip() or disk.name
+            subtitle = f"{disk.path or disk.name} · {format_bytes(disk.size)} · {disk.transport or 'transport unknown'}"
+            panels.append(Panel(Columns(cards, equal=True, expand=True), title=title,
+                                subtitle=subtitle, border_style="bright_blue"))
+        self._visual_node_ids = list(dict.fromkeys(visual_ids))
+        renderable = (Columns(panels, equal=True, expand=True, padding=(0, 1)) if panels
+                      else Panel(Text("No block devices detected. Refresh to retry discovery.", style="yellow"),
+                                 title="Storage overview"))
+        self.query_one("#visual", Static).update(renderable)
+
+    def _sync_view_visibility(self):
+        visual = self.query_one("#visual", Static)
+        tree = self.query_one("#topology", Tree)
+        visual.styles.display = "block" if self.view_mode == "visual" else "none"
+        tree.styles.display = "none" if self.view_mode == "visual" else "block"
+        if self.view_mode == "topology":
+            tree.focus()
+        else:
+            visual.focus()
+
+    def action_toggle_view(self):
+        self.view_mode = "topology" if self.view_mode == "visual" else "visual"
+        self._sync_view_visibility()
+        self.notify("Visual disk layout" if self.view_mode == "visual" else "Storage topology")
+
+    def _move_visual_selection(self, delta):
+        if not self._visual_node_ids:
+            self.notify("No partition or filesystem layers are available to select.", severity="warning")
+            return
+        try:
+            index = self._visual_node_ids.index(self.selected_node_id)
+        except ValueError:
+            index = -1 if delta > 0 else 0
+        identity = self._visual_node_ids[(index + delta) % len(self._visual_node_ids)]
+        self.selected_node_id = identity
+        self._show_node_details(identity)
+        self._render_visual_overview()
 
     def _focus_tree_node(self, identity):
         if identity != self.selected_node_id:
@@ -448,10 +545,16 @@ class DiskTuiApp(App):
             details.styles.height = "1fr"
 
     def action_move_down(self):
-        self.query_one("#topology", Tree).action_cursor_down()
+        if self.view_mode == "visual":
+            self._move_visual_selection(1)
+        else:
+            self.query_one("#topology", Tree).action_cursor_down()
 
     def action_move_up(self):
-        self.query_one("#topology", Tree).action_cursor_up()
+        if self.view_mode == "visual":
+            self._move_visual_selection(-1)
+        else:
+            self.query_one("#topology", Tree).action_cursor_up()
 
     def action_collapse_or_parent(self):
         tree = self.query_one("#topology", Tree)
