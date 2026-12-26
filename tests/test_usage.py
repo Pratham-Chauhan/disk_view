@@ -3,6 +3,7 @@ import os
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from disk_view.usage import scan_directory
@@ -84,6 +85,65 @@ class UsageScannerTests(unittest.TestCase):
     def test_missing_root_is_reported(self):
         with self.assertRaises(FileNotFoundError):
             scan_directory(self.root / "missing", mount_points=set())
+
+    def test_permission_denied_directory_is_reported_and_siblings_continue(self):
+        blocked = self.root / "blocked"
+        blocked.mkdir()
+        (self.root / "readable").write_text("visible")
+        blocked_inode = blocked.stat().st_ino
+        original_scandir = os.scandir
+
+        def guarded_scandir(fd):
+            if os.fstat(fd).st_ino == blocked_inode:
+                raise PermissionError("permission denied")
+            return original_scandir(fd)
+
+        with patch("disk_view.usage.os.scandir", side_effect=guarded_scandir):
+            result = scan_directory(self.root, mount_points=set())
+        self.assertEqual(result.root.file_count, 1)
+        self.assertTrue(any("permission denied" in issue.message for issue in result.issues))
+
+    def test_disappearing_entry_is_reported_without_aborting_siblings(self):
+        (self.root / "vanishing").write_text("temporary")
+        (self.root / "survivor").write_text("still here")
+        original_stat = os.stat
+
+        def disappearing(path, *args, **kwargs):
+            if path == "vanishing" and kwargs.get("dir_fd") is not None:
+                raise FileNotFoundError("entry disappeared")
+            return original_stat(path, *args, **kwargs)
+
+        with patch("disk_view.usage.os.stat", side_effect=disappearing):
+            result = scan_directory(self.root, mount_points=set())
+        self.assertEqual(result.root.file_count, 1)
+        self.assertTrue(any("entry disappeared" in issue.message for issue in result.issues))
+
+    def test_directory_replaced_by_symlink_is_not_followed(self):
+        victim = self.root / "victim"
+        victim.mkdir()
+        outside = self.root.parent / (self.root.name + "-outside-race")
+        outside.mkdir()
+        try:
+            (outside / "secret").write_text("must not be read")
+            original_open = os.open
+            swapped = {"done": False}
+
+            def swapping_open(path, flags, mode=0o777, *, dir_fd=None):
+                if path == "victim" and dir_fd is not None and not swapped["done"]:
+                    swapped["done"] = True
+                    os.rmdir(victim)
+                    os.symlink(outside, victim, target_is_directory=True)
+                return original_open(path, flags, mode, dir_fd=dir_fd)
+
+            with patch("disk_view.usage.os.open", side_effect=swapping_open):
+                result = scan_directory(self.root, mount_points=set())
+            self.assertTrue(swapped["done"])
+            self.assertEqual(result.root.file_count, 0)
+            self.assertTrue(any("victim" in issue.path for issue in result.issues))
+        finally:
+            import shutil
+            shutil.rmtree(outside)
+
 
 
 if __name__ == "__main__":
